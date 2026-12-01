@@ -48,10 +48,15 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
     return 'NEW';
   };
 
-  // Property tabs from each buyer's interested property.
+  const isArchived = (b) => stageKey(b) === 'DISPO_ARCHIVE';
+
+  // Property tabs from each buyer's interested property. Archived buyers are kept
+  // out of the working counts (they live only under the Dispo Archive stage tab),
+  // so pressing "Archive non-Facebook" visibly shrinks the board.
   const propIndex = {};
   let noProp = 0;
   buyers.forEach((b) => {
+    if (isArchived(b)) return;
     const p = propOf(b);
     const k = propKey(p);
     if (!k) { noProp++; return; }
@@ -80,7 +85,10 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
   STAGE_VALUES.forEach((v) => { stageCounts[v] = 0; });
   scoped.forEach((b) => { const k = stageKey(b); stageCounts[k] = (stageCounts[k] || 0) + 1; });
 
-  const inStage = (b) => activeStage === '__all__' ? true : stageKey(b) === activeStage;
+  // "All stages" shows the active board WITHOUT archived leads; the Dispo Archive
+  // tab is the only place archived buyers appear.
+  const inStage = (b) => activeStage === '__all__' ? !isArchived(b) : stageKey(b) === activeStage;
+  const activeCount = scoped.filter((b) => !isArchived(b)).length;
 
   const visible = scoped.filter(inStage).sort((a, b) => {
     const ta = new Date(a.last_activity_at || a.created_at || 0).getTime();
@@ -105,7 +113,7 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
     }
   };
 
-  const total = buyers.length;
+  const total = buyers.filter((b) => !isArchived(b)).length;
   const headerLabel = activeProp === '__all__' ? 'All Buyers'
     : activeProp === '__none__' ? 'No property'
     : (propIndex[activeProp]?.label || 'Property');
@@ -139,7 +147,7 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
 
       {/* STAGE TABS (buyer pipeline) */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1 mb-4">
-        {stageChip('__all__', 'All stages', scoped.length, activeStage === '__all__')}
+        {stageChip('__all__', 'All stages', activeCount, activeStage === '__all__')}
         {STAGES.map((s) => stageChip(s.value, s.label, stageCounts[s.value] || 0, activeStage === s.value))}
       </div>
 
