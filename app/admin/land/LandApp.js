@@ -195,6 +195,33 @@ const STAGE_LABEL_SHORT = (s) => ({
   WE_PASSED: 'We Passed', NURTURE: 'Nurture', LOST: 'Lost', ARCHIVED: 'Archived', FOLLOW_UP: 'Follow-Up',
 }[(s || '').toUpperCase()] || (s || 'Updated'));
 
+// --- Dispo Center: the BUYER pipeline ---------------------------------------
+// Buyers are leads rows source='dispo-buyer'. They run a different pipeline from
+// sellers: a tour gets booked (soon automatically off the booking form, arriving
+// as Tour Booked), confirmed, info packet sent, offer received, won. FOLLOW_UP is
+// the park-it bucket, DISPO_ARCHIVE collects non-Facebook buyers to remarket later.
+const isBuyerLead = (lead) => lead?.source === 'dispo-buyer' || lead?.form_data?.buyer === true;
+const BUYER_STAGES = [
+  { value: 'NEW', label: 'New Inquiry' },
+  { value: 'TOUR_BOOKED', label: 'Tour Booked' },
+  { value: 'CONFIRMED', label: 'Confirmed' },
+  { value: 'INFO_PACKET_SENT', label: 'Info Packet Sent' },
+  { value: 'OFFER_RECEIVED', label: 'Offer Received' },
+  { value: 'WON', label: 'Won' },
+  { value: 'FOLLOW_UP', label: 'Follow-Up' },
+  { value: 'DISPO_ARCHIVE', label: 'Dispo Archive' },
+];
+// A buyer came from a Facebook/Instagram ad if it carries an fb click id or its
+// UTMs/referrer point at Meta. Everything else is a non-Facebook buyer, which is
+// exactly what the Dispo Archive is for.
+const buyerIsFromFacebook = (lead) => {
+  const t = (lead?.form_data?.tracking) || {};
+  if (t.fbclid || t.fbc) return true;
+  const hay = [t.utm_source, t.utm_medium, t.utm_campaign, t.referrer, lead?.form_data?.source_label]
+    .filter(Boolean).join(' ').toLowerCase();
+  return /facebook|instagram|fb\.me|fbclid|meta|(^|[^a-z])fb([^a-z]|$)|(^|[^a-z])ig([^a-z]|$)/.test(hay);
+};
+
 // activities.created_at is a naive `timestamp` storing the UTC instant. Force
 // UTC parsing so it isn't re-read as local time (adds the tz offset otherwise).
 const parseTs = (s) => new Date(/Z|[+-]\d\d:?\d\d$/.test(s || '') ? s : (s || '') + 'Z');
@@ -1765,7 +1792,14 @@ export default function LandLeadsAdminPage() {
     DEAD: { label: 'Dead', color: 'bg-slate-500/20 text-slate-400 border-slate-500/50' },
     FOLLOW_UP: { label: 'Follow-Up', color: 'bg-rose-500/20 text-rose-400 border-rose-500/50' },
     LOST: { label: 'Lost', color: 'bg-zinc-500/20 text-zinc-400 border-zinc-500/50' },
-    ARCHIVED: { label: 'Archived', color: 'bg-zinc-500/20 text-zinc-400 border-zinc-500/50' }
+    ARCHIVED: { label: 'Archived', color: 'bg-zinc-500/20 text-zinc-400 border-zinc-500/50' },
+    // Dispo Center buyer stages
+    TOUR_BOOKED: { label: 'Tour Booked', color: 'bg-blue-500/20 text-blue-400 border-blue-500/50' },
+    CONFIRMED: { label: 'Confirmed', color: 'bg-teal-500/20 text-teal-300 border-teal-500/50' },
+    INFO_PACKET_SENT: { label: 'Info Packet Sent', color: 'bg-amber-500/20 text-amber-300 border-amber-500/50' },
+    OFFER_RECEIVED: { label: 'Offer Received', color: 'bg-purple-500/20 text-purple-400 border-purple-500/50' },
+    WON: { label: 'Won', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' },
+    DISPO_ARCHIVE: { label: 'Dispo Archive', color: 'bg-zinc-500/20 text-zinc-400 border-zinc-500/50' }
   };
 
   // Shared search matcher for every bucket's search bar. Matches the usual
@@ -4869,6 +4903,13 @@ export default function LandLeadsAdminPage() {
                         {(() => {
                           const smartStatus = getSmartStatus(lead);
                           const statusInfo = STATUS_CONFIG[smartStatus] || STATUS_CONFIG.NEW;
+                          // Buyers (Dispo Center) run the buyer pipeline; sellers keep theirs.
+                          let opts = isBuyerLead(lead) ? BUYER_STAGES : PIPELINE_STATUSES;
+                          // Never show a blank select: if the current value isn't in the
+                          // list (e.g. a legacy status), surface it as its own option.
+                          if (!opts.some(o => o.value === smartStatus)) {
+                            opts = [{ value: smartStatus, label: STATUS_CONFIG[smartStatus]?.label || smartStatus }, ...opts];
+                          }
                           return (
                             <select
                               value={smartStatus}
@@ -4879,7 +4920,7 @@ export default function LandLeadsAdminPage() {
                               onClick={(e) => e.stopPropagation()}
                               className={`w-full px-4 py-2.5 text-sm font-bold rounded-lg cursor-pointer border-2 focus:outline-none focus:ring-2 focus:ring-blue-500 ${statusInfo.color}`}
                             >
-                              {PIPELINE_STATUSES.map(status => (
+                              {opts.map(status => (
                                 <option key={status.value} value={status.value}>{status.label}</option>
                               ))}
                             </select>
@@ -8922,7 +8963,14 @@ export default function LandLeadsAdminPage() {
 
         {/* DISPO CENTER TAB (buyer leads, isolated from the seller pipeline) */}
         {activeTab === 'dispo-center' && (
-          <DispoCenter buyers={dispoBuyers} renderCard={renderLeadCard} onReload={fetchAllData} />
+          <DispoCenter
+            buyers={dispoBuyers}
+            renderCard={renderLeadCard}
+            onReload={fetchAllData}
+            stages={BUYER_STAGES}
+            isFromFacebook={buyerIsFromFacebook}
+            onSetStage={(id, stage) => updateLeadStatus(id, stage)}
+          />
         )}
 
         {/* INVESTORS TAB (Go West Lands investor applications) */}
