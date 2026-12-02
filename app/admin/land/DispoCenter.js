@@ -26,13 +26,16 @@ const DEFAULT_STAGES = [
   { value: 'DISPO_ARCHIVE', label: 'Dispo Archive' },
 ];
 
-export default function DispoCenter({ buyers = [], renderCard, onReload, stages, isFromFacebook, onSetStage }) {
+export default function DispoCenter({ buyers = [], renderCard, onReload, stages, isFromFacebook, onSetStage, onOpenLead }) {
   const [activeProp, setActiveProp] = useState('__all__');
   const [activeStage, setActiveStage] = useState('__all__');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
   const [adding, setAdding] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [checked, setChecked] = useState({});      // lead id -> true (which flagged buyers to archive)
+  const [confirming, setConfirming] = useState(false);
 
   const STAGES = (stages && stages.length) ? stages : DEFAULT_STAGES;
   const STAGE_VALUES = STAGES.map((s) => s.value);
@@ -96,19 +99,36 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
     return sort === 'oldest' ? ta - tb : tb - ta;
   });
 
-  // Non-Facebook buyers that aren't archived yet: the Dispo Archive is for leads
-  // that did NOT come from a Facebook campaign, so we can remarket to them later.
-  const nonFbUnarchived = scoped.filter((b) => !fromFb(b) && stageKey(b) !== 'DISPO_ARCHIVE');
+  // Buyers not confirmed from Facebook, still active: candidates for the Dispo
+  // Archive. We NEVER archive these blind. Each is shown with the reason it's
+  // flagged, and only the ones that get checked are archived.
+  const trackingOf = (b) => {
+    const t = b?.form_data?.tracking;
+    return (t && typeof t === 'object' && !Array.isArray(t)) ? t : null;
+  };
+  // Why a buyer is flagged. A lead with NO tracking at all predates the Facebook
+  // tracking fix: we can't say it wasn't an ad, so it's "unknown", not "not
+  // Facebook", and should not be archived on a hunch.
+  const flagReason = (b) => {
+    const t = trackingOf(b);
+    if (!t || Object.keys(t).length === 0) return { label: 'Source unknown (before tracking fix)', tone: 'unknown' };
+    const src = String(t.utm_source || '').trim();
+    if (src) return { label: `Source: ${src} (not Facebook)`, tone: 'other' };
+    return { label: 'No Facebook click or UTM on their visit', tone: 'nofb' };
+  };
+  const flagged = scoped.filter((b) => !fromFb(b) && !isArchived(b));
+  const checkedIds = flagged.filter((b) => checked[b.id]).map((b) => b.id);
 
-  const archiveNonFacebook = async () => {
-    if (!nonFbUnarchived.length || !onSetStage) return;
+  const archiveSelected = async () => {
+    if (!checkedIds.length || !onSetStage) return;
     setArchiving(true);
     try {
-      for (const b of nonFbUnarchived) {
-        await onSetStage(b.id, 'DISPO_ARCHIVE');
-      }
+      for (const id of checkedIds) await onSetStage(id, 'DISPO_ARCHIVE');
     } finally {
       setArchiving(false);
+      setConfirming(false);
+      setReviewOpen(false);
+      setChecked({});
       if (onReload) onReload();
     }
   };
@@ -175,17 +195,76 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
         </div>
       </div>
 
-      {/* DISPO ARCHIVE helper: sweep non-Facebook buyers into the Archive to remarket later */}
-      {nonFbUnarchived.length > 0 && onSetStage && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
-          <div className="text-sm text-amber-200">
-            <span className="font-semibold">{nonFbUnarchived.length}</span> buyer{nonFbUnarchived.length === 1 ? '' : 's'} not from a Facebook campaign.
-            <span className="text-amber-300/80"> Move them to the Dispo Archive to remarket later.</span>
-          </div>
-          <button onClick={archiveNonFacebook} disabled={archiving}
-            className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-60 whitespace-nowrap">
-            {archiving ? 'Archiving…' : `Archive ${nonFbUnarchived.length} non-Facebook`}
+      {/* DISPO ARCHIVE review: never archive blind. Open the list, pick who to archive. */}
+      {flagged.length > 0 && onSetStage && (
+        <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 overflow-hidden">
+          <button onClick={() => setReviewOpen((v) => !v)} className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left">
+            <div className="text-sm text-amber-200">
+              <span className="font-semibold">{flagged.length}</span> buyer{flagged.length === 1 ? '' : 's'} not confirmed from a Facebook campaign.
+              <span className="text-amber-300/80"> Review before archiving. Nothing archives automatically.</span>
+            </div>
+            <span className="text-amber-300 text-xs font-semibold whitespace-nowrap">{reviewOpen ? 'Hide' : 'Review'}</span>
           </button>
+          {reviewOpen && (
+            <div className="border-t border-amber-500/20 px-4 py-3">
+              <div className="space-y-2">
+                {flagged.map((b) => {
+                  const r = flagReason(b);
+                  const p = propOf(b);
+                  const when = b.created_at ? new Date(b.created_at).toLocaleDateString() : '';
+                  const toneCls = r.tone === 'other' ? 'text-amber-200' : r.tone === 'unknown' ? 'text-slate-400' : 'text-slate-300';
+                  return (
+                    <label key={b.id} className="flex items-start gap-3 rounded-lg bg-slate-900/40 border border-slate-700/60 px-3 py-2 cursor-pointer">
+                      <input type="checkbox" checked={!!checked[b.id]}
+                        onChange={(e) => setChecked((s) => ({ ...s, [b.id]: e.target.checked }))}
+                        className="mt-1 h-4 w-4 accent-amber-500" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-white text-sm">{b.full_name || b.name || 'Buyer'}</span>
+                          <span className="text-xs text-slate-400">{p?.title || p?.slug || 'No property'}</span>
+                          {when && <span className="text-xs text-slate-500">· came in {when}</span>}
+                        </div>
+                        <div className={`text-xs mt-0.5 ${toneCls}`}>{r.label}</div>
+                      </div>
+                      {onOpenLead && (
+                        <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpenLead(b); }}
+                          className="text-xs font-semibold text-blue-300 hover:text-blue-200 whitespace-nowrap mt-0.5">Open card</button>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between gap-3 mt-3">
+                <div className="text-xs text-slate-400">{checkedIds.length} selected</div>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => setChecked({})} className="px-2.5 py-1.5 text-xs rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200">Clear</button>
+                  <button onClick={() => setConfirming(true)} disabled={!checkedIds.length || archiving}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-50">
+                    Archive selected ({checkedIds.length})
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Confirm step: show the names before archiving */}
+      {confirming && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setConfirming(false)}>
+          <div className="w-full max-w-md bg-slate-800 border border-slate-700 rounded-2xl p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="text-lg font-bold text-white mb-2">Move to Dispo Archive?</div>
+            <div className="text-sm text-slate-300 mb-3">These {checkedIds.length} buyer{checkedIds.length === 1 ? '' : 's'} move to the Dispo Archive. They are not deleted and can be moved back anytime.</div>
+            <ul className="text-sm text-slate-200 space-y-1 mb-4 max-h-48 overflow-y-auto">
+              {flagged.filter((b) => checked[b.id]).map((b) => (
+                <li key={b.id}>· {b.full_name || b.name || 'Buyer'} <span className="text-slate-500 text-xs">({propOf(b)?.title || 'No property'})</span></li>
+              ))}
+            </ul>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setConfirming(false)} className="px-3 py-2 text-sm font-semibold rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200">Cancel</button>
+              <button onClick={archiveSelected} disabled={archiving} className="px-4 py-2 text-sm font-semibold rounded-lg bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-60">{archiving ? 'Archiving…' : `Archive ${checkedIds.length}`}</button>
+            </div>
+          </div>
         </div>
       )}
 

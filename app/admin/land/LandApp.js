@@ -8970,6 +8970,7 @@ export default function LandLeadsAdminPage() {
             stages={BUYER_STAGES}
             isFromFacebook={buyerIsFromFacebook}
             onSetStage={(id, stage) => updateLeadStatus(id, stage)}
+            onOpenLead={(lead) => navigateToLeadCard(lead)}
           />
         )}
 
