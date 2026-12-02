@@ -682,6 +682,12 @@ export default function LandLeadsAdminPage() {
       if (!j.ok) throw new Error(j.error || 'failed');
       const cp = campaignList.find(c => c.id === campaignId);
       setCampaignMenuLead(null);
+      // AUDIENCE WALL: a buyer can't go into a seller campaign (or vice versa).
+      if (j.walled && !j.enrolled && !j.already) {
+        const aud = j.campaignAudience === 'buyer' ? 'buyers' : j.campaignAudience === 'gowest' ? 'Go West leads' : 'sellers';
+        showToast(`That campaign is for ${aud} only - this lead doesn't match`, 'error', lead.full_name || lead.name);
+        return;
+      }
       if (j.already && !j.enrolled) { showToast('Already in that campaign', 'info'); return; }
       showToast(`Added to ${cp?.name || 'campaign'}`, 'success', lead.full_name || lead.name);
       setCampaignRefresh(t => t + 1);

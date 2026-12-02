@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { sendMessage } from '@/lib/projectBlue';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
-import { enrollLead, leadsForRule, PROTECTED_STAGES } from '@/lib/campaignEnroll';
+import { enrollLead, leadsForRule, PROTECTED_STAGES, campaignAudience, leadAudience } from '@/lib/campaignEnroll';
 import { fillTokens } from '@/lib/messageTokens';
 
 const DAY = 86400000;
@@ -71,8 +71,12 @@ async function run(request) {
   // Drip only for ACTIVE campaigns. Pausing a campaign must stop its queued texts
   // (they stay pending and resume if it's reactivated). Appointment reminders are
   // handled separately below and are NOT affected by this.
-  const { data: activeCamps } = await supabase.from('campaigns').select('id').eq('active', true);
+  const { data: activeCamps } = await supabase.from('campaigns').select('id, description').eq('active', true);
   const activeCampIds = new Set((activeCamps || []).map((c) => c.id));
+  // AUDIENCE WALL: campaign_id -> audience, so the SENDER can refuse to text a lead
+  // whose audience doesn't match the campaign (the Penny backstop). Any campaign not
+  // in this map (missing / inactive) is treated as 'seller' at send time.
+  const campAudienceById = new Map((activeCamps || []).map((c) => [c.id, campaignAudience(c)]));
   const { data: due } = await supabase.from('campaign_queue')
     .select('id, lead_id, enrollment_id, message, type, campaign_id')
     .eq('status', 'pending').eq('type', 'text').lte('due_at', now)
@@ -93,9 +97,19 @@ async function run(request) {
       if (dryRun ? previewLeads.has(item.lead_id) : perLeadSent.has(item.lead_id)) { skipped++; continue; }
       const { data: enr } = await supabase.from('campaign_enrollments').select('status').eq('id', item.enrollment_id).maybeSingle();
       if (enr && enr.status !== 'active') { if (!dryRun) await mark(supabase, item.id, 'cancelled'); skipped++; continue; }
-      const { data: lead } = await supabase.from('leads').select('full_name, name, phone, sms_opt_out, pipeline_status, last_contact_at, last_contact_dir, property_county, county, form_data').eq('id', item.lead_id).maybeSingle();
+      const { data: lead } = await supabase.from('leads').select('source, full_name, name, phone, sms_opt_out, pipeline_status, last_contact_at, last_contact_dir, property_county, county, form_data').eq('id', item.lead_id).maybeSingle();
       if (!lead?.phone) { if (!dryRun) await mark(supabase, item.id, 'failed'); failed++; continue; }
       if (lead.sms_opt_out) { if (!dryRun) await mark(supabase, item.id, 'cancelled'); skipped++; continue; }
+      // AUDIENCE WALL (send-time backstop): never text a lead whose audience doesn't
+      // match this campaign's. This is the last line of defense - even a queue row
+      // that slipped in from any other path (manual, legacy, a future bug) can NOT
+      // cross audiences here. Cancel the row and its enrollment so it never retries.
+      const campAud = item.campaign_id ? (campAudienceById.get(item.campaign_id) || 'seller') : 'seller';
+      if (leadAudience(lead) !== campAud) {
+        if (!dryRun) { await supabase.from('campaign_enrollments').update({ status: 'cancelled' }).eq('id', item.enrollment_id); await mark(supabase, item.id, 'cancelled'); }
+        console.warn('[campaign run] AUDIENCE WALL blocked a send', { lead: item.lead_id, leadAudience: leadAudience(lead), campaign: item.campaign_id, campAudience: campAud });
+        skipped++; continue;
+      }
       // Never drip a deal in progress or a closed deal, even if it got queued.
       if (PROTECTED_STAGES.includes(String(lead.pipeline_status || '').toUpperCase())) {
         if (!dryRun) { await supabase.from('campaign_enrollments').update({ status: 'cancelled' }).eq('id', item.enrollment_id); await mark(supabase, item.id, 'cancelled'); }
@@ -256,7 +270,9 @@ async function run(request) {
       // Enrollment is cheap (just moves leads into the campaign / out of inflow);
       // SENDING stays throttled separately at MAX_PER_RUN. So clear a backlog fast.
       const AUTO_ENROLL_PER_RUN = Math.max(1, Number(process.env.CAMPAIGN_AUTOENROLL_PER_RUN) || 150);
-      const cand = (await leadsForRule(supabase, { rule, tabs: tokens, stages: tokens, days, maxDays })).slice(0, AUTO_ENROLL_PER_RUN);
+      // AUDIENCE WALL: this campaign only pulls in leads of its own audience.
+      const audience = campaignAudience(camp);
+      const cand = (await leadsForRule(supabase, { rule, tabs: tokens, stages: tokens, days, maxDays, audience })).slice(0, AUTO_ENROLL_PER_RUN);
 
       for (const lead of cand) {
         if (alreadyEnrolled.has(lead.id)) continue; // already in a campaign

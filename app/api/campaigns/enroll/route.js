@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { fillTokens } from '@/lib/messageTokens';
-import { leadsForRule } from '@/lib/campaignEnroll';
+import { leadsForRule, campaignAudience, leadAudience, audienceAllows } from '@/lib/campaignEnroll';
 
 // POST /api/campaigns/enroll
 // Body: { campaignId, leadIds?: [uuid], rule?: 'silent-inflow', days?: number, moveOut?: bool }
@@ -21,9 +21,10 @@ export async function POST(request) {
     if (!campaignId) return NextResponse.json({ ok: false, error: 'campaignId required' }, { status: 400 });
 
     const sb = supabaseAdmin();
-    const { data: campaign, error: cErr } = await sb.from('campaigns').select('id, name, steps, active').eq('id', campaignId).maybeSingle();
+    const { data: campaign, error: cErr } = await sb.from('campaigns').select('id, name, steps, active, description').eq('id', campaignId).maybeSingle();
     if (cErr || !campaign) return NextResponse.json({ ok: false, error: 'Campaign not found' }, { status: 404 });
     const steps = Array.isArray(campaign.steps) ? campaign.steps : [];
+    const campAudience = campaignAudience(campaign); // AUDIENCE WALL: this campaign's audience
 
     // REMOVE: pull specific leads OUT of this campaign. Stops their enrollment,
     // cancels any queued drip texts, and clears this campaign's pending call
@@ -55,7 +56,7 @@ export async function POST(request) {
     // Resolve the lead set.
     let leads = [];
     if (Array.isArray(body.leadIds) && body.leadIds.length) {
-      const { data } = await sb.from('leads').select('id, full_name, name, phone, pipeline_status, status, property_county, county, form_data').in('id', body.leadIds);
+      const { data } = await sb.from('leads').select('id, source, full_name, name, phone, pipeline_status, status, property_county, county, form_data').in('id', body.leadIds);
       leads = data || [];
     } else if (body.rule === 'silent-inflow') {
       const days = Number(body.days) > 0 ? Number(body.days) : 7;
@@ -63,17 +64,25 @@ export async function POST(request) {
       const inflow = ['NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP'];
       // texted them, last contact was outbound, and nothing since the cutoff
       const { data } = await sb.from('leads')
-        .select('id, full_name, name, phone, pipeline_status, status, last_contact_at, last_contact_dir, property_county, county, form_data')
+        .select('id, source, full_name, name, phone, pipeline_status, status, last_contact_at, last_contact_dir, property_county, county, form_data')
         .in('pipeline_status', inflow)
         .eq('last_contact_dir', 'outbound')
         .lt('last_contact_at', cutoff)
         .limit(500);
       leads = (data || []).filter(l => l.status !== 'archived' && l.phone);
     } else if (['nocontact', 'notext', 'nocall', 'noactivity', 'noappt', 'nevercontacted', 'stage'].includes(body.rule)) {
-      leads = await leadsForRule(sb, { rule: body.rule, stage: body.stage, stages: body.stages, tabs: body.tabs, days: body.days, maxDays: body.maxDays });
+      leads = await leadsForRule(sb, { rule: body.rule, stage: body.stage, stages: body.stages, tabs: body.tabs, days: body.days, maxDays: body.maxDays, audience: campAudience });
     } else {
       return NextResponse.json({ ok: false, error: 'Provide leadIds or rule' }, { status: 400 });
     }
+
+    // AUDIENCE WALL: drop any lead that isn't this campaign's audience (e.g. a buyer
+    // handed to a seller campaign via leadIds, or vice versa). leadsForRule already
+    // filters its own results, but the leadIds/silent-inflow paths fetch leads
+    // directly, so enforce it here for every path before anything is enrolled.
+    const beforeWall = leads.length;
+    leads = leads.filter((l) => audienceAllows(campaign, l));
+    const walled = beforeWall - leads.length;
 
     // Count-only mode: how many leads would be added (minus those already in),
     // without changing anything. Used by the "Populate now" confirm dialog.
@@ -84,7 +93,7 @@ export async function POST(request) {
         const { data: existing } = await sb.from('campaign_enrollments').select('lead_id').eq('campaign_id', campaignId).in('lead_id', ids);
         alreadyIn = (existing || []).length;
       }
-      return NextResponse.json({ ok: true, considered: leads.length, wouldAdd: Math.max(0, leads.length - alreadyIn), alreadyIn });
+      return NextResponse.json({ ok: true, considered: leads.length, wouldAdd: Math.max(0, leads.length - alreadyIn), alreadyIn, walled, campaignAudience: campAudience });
     }
 
     let enrolled = 0, already = 0, queued = 0, calls = 0;
@@ -133,7 +142,7 @@ export async function POST(request) {
       }
     }
 
-    return NextResponse.json({ ok: true, considered: leads.length, enrolled, already, queued, calls });
+    return NextResponse.json({ ok: true, considered: leads.length, enrolled, already, queued, calls, walled, campaignAudience: campAudience });
   } catch (err) {
     console.error('[campaigns enroll]', err);
     return NextResponse.json({ ok: false, error: err.message || 'Enroll failed' }, { status: 500 });
