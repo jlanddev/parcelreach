@@ -26,10 +26,16 @@ const DEFAULT_STAGES = [
   { value: 'DISPO_ARCHIVE', label: 'Dispo Archive' },
 ];
 
-export default function DispoCenter({ buyers = [], renderCard, onReload, stages, isFromFacebook, onSetStage, onOpenLead }) {
-  const [activeProp, setActiveProp] = useState('__all__');
+export default function DispoCenter({ buyers = [], renderCard, onReload, stages, isFromFacebook, onSetStage, onOpenLead, prop, onPropChange, search: searchProp, onSearchChange }) {
+  // Property tab + search can be controlled by the parent (so they persist in the
+  // URL); fall back to local state when not wired.
+  const [localProp, setLocalProp] = useState('__all__');
+  const [localSearch, setLocalSearch] = useState('');
+  const activeProp = prop !== undefined ? prop : localProp;
+  const setActiveProp = onPropChange || setLocalProp;
+  const search = searchProp !== undefined ? searchProp : localSearch;
+  const setSearch = onSearchChange || setLocalSearch;
   const [activeStage, setActiveStage] = useState('__all__');
-  const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
   const [adding, setAdding] = useState(false);
   const [texting, setTexting] = useState(false);

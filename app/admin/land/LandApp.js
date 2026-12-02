@@ -282,7 +282,10 @@ export default function LandLeadsAdminPage() {
   const [investorLeadsData, setInvestorLeadsData] = useState([]); // Go West investor applications (source='go-west-lands'), walled off from the seller board
   const [selectedOrg, setSelectedOrg] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('ppc-inflow');
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window === 'undefined') return 'ppc-inflow';
+    try { return new URLSearchParams(window.location.search).get('tab') || 'ppc-inflow'; } catch { return 'ppc-inflow'; }
+  });
   const [exportFilters, setExportFilters] = useState({
     minAcres: '', maxAcres: '',
     // POSITIVE include lists. Empty = include all.
@@ -584,6 +587,11 @@ export default function LandLeadsAdminPage() {
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
   const [cardModalLead, setCardModalLead] = useState(null); // show the full lead CARD in a modal when it can't be scrolled to inline
   const [highlightLeadId, setHighlightLeadId] = useState(null); // briefly ring the card we jumped to
+  // URL state (keep-my-place): Dispo property tab + search mirror into the query.
+  const [dispoProp, setDispoProp] = useState(() => { if (typeof window === 'undefined') return '__all__'; try { return new URLSearchParams(window.location.search).get('prop') || '__all__'; } catch { return '__all__'; } });
+  const [dispoSearch, setDispoSearch] = useState(() => { if (typeof window === 'undefined') return ''; try { return new URLSearchParams(window.location.search).get('q') || ''; } catch { return ''; } });
+  const isPopping = useRef(false);   // true while restoring state from a back/forward nav
+  const navMounted = useRef(false);  // skip pushing history on the first render
   const [selectedLead, setSelectedLead] = useState(null);
   const [selectedOrgsForAssignment, setSelectedOrgsForAssignment] = useState([]);
   const [leadPrice, setLeadPrice] = useState(''); // Price for marketplace leads
@@ -1125,7 +1133,9 @@ export default function LandLeadsAdminPage() {
 
   const openNotes = (lead) => setNotesModalLead(lead);
 
-  // Deep link from a notification: /admin/land?lead=<id> opens that lead's notes.
+  // Deep link: /admin/land?lead=<id> opens straight to that lead's card. The URL
+  // is kept (not cleared) so a refresh holds the card open; closing it clears the
+  // param via the writeUrl effect above.
   const openedFromParam = useRef(false);
   useEffect(() => {
     if (openedFromParam.current || !allLeads.length || typeof window === 'undefined') return;
@@ -1134,13 +1144,59 @@ export default function LandLeadsAdminPage() {
     const lead = allLeads.find((l) => l.id === leadId);
     if (lead) {
       openedFromParam.current = true;
-      setNotesModalLead(lead);
-      window.history.replaceState({}, '', '/admin/land');
+      setCardModalLead(lead);
     }
   }, [allLeads.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const allLeadsRef = useRef(allLeads);
   useEffect(() => { allLeadsRef.current = allLeads; }, [allLeads]);
+
+  // --- Keep-my-place: reflect {tab, open lead, Dispo property/search} into the
+  // URL so a refresh or a shared link lands exactly here, and Back steps through
+  // tab changes and closes an open lead. ----------------------------------------
+  const writeUrl = (mode) => {
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      const set = (k, v) => { if (v == null || v === '' || v === '__all__') url.searchParams.delete(k); else url.searchParams.set(k, String(v)); };
+      set('tab', activeTab === 'ppc-inflow' ? null : activeTab);
+      set('lead', cardModalLead?.id || null);
+      set('prop', activeTab === 'dispo-center' ? dispoProp : null);
+      set('q', activeTab === 'dispo-center' ? dispoSearch : null);
+      window.history[mode === 'push' ? 'pushState' : 'replaceState']({}, '', url);
+    } catch { /* ignore */ }
+  };
+  // Tab or open-lead change is real navigation: push a history entry (so Back
+  // returns to the previous tab / closes the lead). First render only normalizes.
+  const lastNavSig = useRef('');
+  useEffect(() => {
+    if (isPopping.current) return;
+    const sig = `${activeTab}|${cardModalLead?.id || ''}`;
+    if (sig === lastNavSig.current) return; // same id, new object: don't add a dup entry
+    lastNavSig.current = sig;
+    if (!navMounted.current) { navMounted.current = true; writeUrl('replace'); return; }
+    writeUrl('push');
+  }, [activeTab, cardModalLead]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Property tab / search are transient: update in place, no history spam.
+  useEffect(() => { if (!isPopping.current) writeUrl('replace'); }, [dispoProp, dispoSearch]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Back/forward: restore state from the URL without re-pushing it.
+  useEffect(() => {
+    const onPop = () => {
+      isPopping.current = true;
+      try {
+        const p = new URLSearchParams(window.location.search);
+        setActiveTab(p.get('tab') || 'ppc-inflow');
+        setDispoProp(p.get('prop') || '__all__');
+        setDispoSearch(p.get('q') || '');
+        const lid = p.get('lead');
+        setCardModalLead(lid ? (allLeadsRef.current?.find((l) => l.id === lid) || null) : null);
+        lastNavSig.current = `${p.get('tab') || 'ppc-inflow'}|${lid || ''}`;
+      } catch { /* ignore */ }
+      finally { setTimeout(() => { isPopping.current = false; }, 0); }
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   // While any lead modal is open (texting, calling, notes, details), freeze the
   // board's contents and order so cards don't jump around while you read info
@@ -8971,6 +9027,10 @@ export default function LandLeadsAdminPage() {
             isFromFacebook={buyerIsFromFacebook}
             onSetStage={(id, stage) => updateLeadStatus(id, stage)}
             onOpenLead={(lead) => navigateToLeadCard(lead)}
+            prop={dispoProp}
+            onPropChange={setDispoProp}
+            search={dispoSearch}
+            onSearchChange={setDispoSearch}
           />
         )}
 
