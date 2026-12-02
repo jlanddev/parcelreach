@@ -198,8 +198,12 @@ async function run(request) {
         }
       }
       if (!pick) continue;
-      const { data: lead } = await supabase.from('leads').select('full_name, name, phone, sms_opt_out, property_county, county, form_data').eq('id', m.lead_id).maybeSingle();
+      const { data: lead } = await supabase.from('leads').select('source, full_name, name, phone, sms_opt_out, property_county, county, form_data').eq('id', m.lead_id).maybeSingle();
       if (!lead?.phone || lead.sms_opt_out) continue;
+      // HARD WALL: the reminder template is a SELLER script ("Jordan with Haven
+      // Ground ... talk about your land"). Buyers (Dispo Center) must never get it.
+      // Until buyers have their own property-named reminder, skip them entirely.
+      if (lead.source === 'dispo-buyer' || lead.form_data?.buyer === true) continue;
       perLeadSent.add(m.lead_id);
       const abbr = (String(m.description || '').match(/·\s*(ET|CT|MT|PT)/i) || [])[1];
       const tz = TZ_BY_ABBR[(abbr || 'CT').toUpperCase()] || 'America/Chicago';
