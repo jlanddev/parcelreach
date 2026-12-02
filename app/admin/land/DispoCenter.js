@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 
 // Dispo Center: the BUYER side. Buyers are real `leads` rows (source =
@@ -32,6 +32,7 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('newest');
   const [adding, setAdding] = useState(false);
+  const [texting, setTexting] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [checked, setChecked] = useState({});      // lead id -> true (which flagged buyers to archive)
@@ -119,6 +120,10 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
   const flagged = scoped.filter((b) => !fromFb(b) && !isArchived(b));
   const checkedIds = flagged.filter((b) => checked[b.id]).map((b) => b.id);
 
+  // Buyers who texted us back and haven't been answered: their last contact is
+  // inbound. Surfaced at the top of the tab so a reply never gets missed.
+  const needsResponse = scoped.filter((b) => !isArchived(b) && String(b.last_contact_dir || '').toLowerCase() === 'inbound');
+
   const archiveSelected = async () => {
     if (!checkedIds.length || !onSetStage) return;
     setArchiving(true);
@@ -191,9 +196,29 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
             <option value="oldest">Oldest first</option>
           </select>
           <button onClick={() => onReload && onReload()} className="px-3 py-2 text-sm font-semibold rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200">Refresh</button>
+          {activeProp !== '__all__' && activeProp !== '__none__' && (
+            <button onClick={() => setTexting(true)} className="px-3 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white">Text these buyers</button>
+          )}
           <button onClick={() => setAdding(true)} className="px-3 py-2 text-sm font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white">+ Add Buyer</button>
         </div>
       </div>
+
+      {/* NEEDS RESPONSE: buyers who replied and are waiting on us */}
+      {needsResponse.length > 0 && (
+        <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3">
+          <div className="text-sm font-semibold text-rose-200 mb-1">
+            {needsResponse.length} buyer{needsResponse.length === 1 ? '' : 's'} replied and need{needsResponse.length === 1 ? 's' : ''} a response
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {needsResponse.map((b) => (
+              <button key={b.id} onClick={() => onOpenLead && onOpenLead(b)}
+                className="px-2.5 py-1 text-xs font-semibold rounded-full bg-rose-500/20 text-rose-100 border border-rose-500/40 hover:bg-rose-500/30">
+                {b.full_name || b.name || 'Buyer'} →
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* DISPO ARCHIVE review: never archive blind. Open the list, pick who to archive. */}
       {flagged.length > 0 && onSetStage && (
@@ -286,6 +311,196 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
           onSaved={() => { setAdding(false); onReload && onReload(); }}
         />
       )}
+
+      {texting && activeProp !== '__all__' && activeProp !== '__none__' && (
+        <TextBuyers
+          propLabel={propIndex[activeProp]?.label || 'this property'}
+          buyers={buyers.filter(inProp)}
+          onClose={() => setTexting(false)}
+          onSent={() => onReload && onReload()}
+        />
+      )}
+    </div>
+  );
+}
+
+// ---- Bulk buyer texter ------------------------------------------------------
+// Sends a per-property drip to that property's NEW buyers through Project Blue
+// (the same line Anthony texts from), one text every 2-4 min, 10am-8pm Central,
+// paused when outside the window. Nothing sends until "Start sending" is clicked;
+// a test to any phone is available first. Separate from the seller campaigns and
+// not affected by the seller drip hard stop.
+const STAGE_BOOKED = ['TOUR_BOOKED', 'CONFIRMED', 'INFO_PACKET_SENT', 'OFFER_RECEIVED', 'WON'];
+const firstNameOf = (b) => String(b.full_name || b.name || '').trim().split(/\s+/)[0] || '';
+const fillMsg = (tmpl, b) => String(tmpl || '').replace(/\{\s*first[\s_]*name\s*\}|\{\s*first\s*\}|\{\s*name\s*\}/gi, firstNameOf(b) || 'there');
+const centralHour = () => { try { return Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hour12: false, hourCycle: 'h23' }).formatToParts(new Date()).find((p) => p.type === 'hour').value) % 24; } catch { return -1; } };
+const inSendWindow = () => { const h = centralHour(); return h >= 10 && h < 20; };
+
+// Skip reason for a buyer in the bulk texter, or null if they're eligible.
+const buyerSkipReason = (b) => {
+  const stage = String(b.pipeline_status || b.status || 'NEW').toUpperCase();
+  if (stage === 'DISPO_ARCHIVE') return 'Archived';
+  if (STAGE_BOOKED.includes(stage)) return 'Tour already booked';
+  if (!b.phone) return 'No phone number';
+  if (b.sms_opt_out) return 'Opted out (STOP)';
+  const last = b.last_contact_at ? new Date(b.last_contact_at).getTime() : 0;
+  const hrs = last ? (Date.now() - last) / 3600000 : Infinity;
+  const dir = String(b.last_contact_dir || '').toLowerCase();
+  if (dir === 'inbound' && hrs <= 48) return 'Replied in last 48h';
+  if (dir === 'outbound' && hrs <= 24) return 'Texted in last 24h';
+  return null;
+};
+
+const templateFor = (label) => {
+  const l = String(label || '').toLowerCase();
+  if (l.includes('oak')) return "Hi {first name}, this is Anthony with Oak Hill Reserve. You reached out about our homesites near Chappell Hill. Let's get your tour on the calendar. When's a good time today for a quick call so I can send you the info and get you scheduled? Reply STOP to opt out.";
+  if (l.includes('gilbert')) return "Hi {first name}, this is Anthony with Gilbert Ranch. You reached out about our ranchettes near Lovelady. Let's get your tour on the calendar. When's a good time today for a quick call so I can send you the info and get you scheduled? Reply STOP to opt out.";
+  return `Hi {first name}, this is Anthony with ${label}. You reached out about our property. Let's get your tour on the calendar. When's a good time today for a quick call so I can send you the info and get you scheduled? Reply STOP to opt out.`;
+};
+
+function TextBuyers({ propLabel, buyers, onClose, onSent }) {
+  const eligible = buyers.filter((b) => buyerSkipReason(b) === null);
+  const skipped = buyers.map((b) => ({ b, reason: buyerSkipReason(b) })).filter((x) => x.reason);
+
+  const [message, setMessage] = useState(templateFor(propLabel));
+  // Default: every eligible buyer checked.
+  const [checked, setChecked] = useState(() => { const init = {}; eligible.forEach((b) => { init[b.id] = true; }); return init; });
+  const [running, setRunning] = useState(false);
+  const [done, setDone] = useState(0);
+  const [log, setLog] = useState([]);            // {name, ok}
+  const [status, setStatus] = useState('');
+  const [testTo, setTestTo] = useState('');
+  const [testState, setTestState] = useState('');
+  const stopRef = useRef(false);
+  const timerRef = useRef(null);
+
+  const selected = eligible.filter((b) => checked[b.id]);
+
+  useEffect(() => () => { stopRef.current = true; if (timerRef.current) clearTimeout(timerRef.current); }, []);
+
+  const sendOne = async (to, msg, leadId) => {
+    try {
+      const res = await fetch('/api/pb/send-sms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to, message: msg, leadId }) });
+      return res.ok;
+    } catch { return false; }
+  };
+
+  const sendTest = async () => {
+    const to = testTo.trim();
+    if (!to) { setTestState('Enter a phone number first.'); return; }
+    setTestState('Sending test…');
+    const ok = await sendOne(to, fillMsg(message, { full_name: 'Jordan' }), null);
+    setTestState(ok ? 'Test sent. Check your phone.' : 'Test failed to send.');
+  };
+
+  const start = () => {
+    if (!selected.length || !inSendWindow()) return;
+    stopRef.current = false; setRunning(true); setDone(0); setLog([]); setStatus('Sending…');
+    const queue = [...selected];
+    let i = 0;
+    const step = async () => {
+      if (stopRef.current || i >= queue.length) { setRunning(false); setStatus(stopRef.current ? 'Stopped.' : 'All done.'); onSent && onSent(); return; }
+      if (!inSendWindow()) { setStatus('Paused: outside 10am-8pm Central. Will resume when the window opens.'); timerRef.current = setTimeout(step, 60000); return; }
+      const b = queue[i];
+      const ok = await sendOne(b.phone, fillMsg(message, b), b.id);
+      setLog((l) => [...l, { name: b.full_name || b.name || 'Buyer', ok }]);
+      setDone((d) => d + 1);
+      i += 1;
+      if (!stopRef.current && i < queue.length) {
+        const gap = (120 + Math.random() * 120) * 1000; // 2-4 min
+        setStatus(`Sent ${i} of ${queue.length}. Next in ${Math.round(gap / 60000 * 10) / 10} min…`);
+        timerRef.current = setTimeout(step, gap);
+      } else {
+        setRunning(false); setStatus('All done.'); onSent && onSent();
+      }
+    };
+    step();
+  };
+
+  const stop = () => { stopRef.current = true; if (timerRef.current) clearTimeout(timerRef.current); setRunning(false); setStatus('Stopped.'); };
+
+  const windowOpen = inSendWindow();
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={running ? undefined : onClose}>
+      <div className="w-full max-w-2xl bg-slate-800 border border-slate-700 rounded-2xl p-5 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-3">
+          <div className="text-lg font-bold text-white">Text {propLabel} buyers</div>
+          <button onClick={running ? undefined : onClose} disabled={running} className="text-slate-400 hover:text-white disabled:opacity-40 text-xl leading-none">×</button>
+        </div>
+
+        <label className="block text-xs text-slate-400 mb-1">Message (use {'{first name}'})</label>
+        <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} disabled={running}
+          className="w-full text-sm bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 outline-none focus:border-indigo-500 disabled:opacity-60" />
+
+        {/* Test to a phone first */}
+        <div className="mt-3 flex items-center gap-2 flex-wrap">
+          <input value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="Your phone for a test"
+            className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white w-48 outline-none focus:border-indigo-500" />
+          <button onClick={sendTest} disabled={running} className="px-3 py-2 text-sm font-semibold rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 disabled:opacity-60">Send test</button>
+          {testState && <span className="text-xs text-slate-400">{testState}</span>}
+        </div>
+
+        {!windowOpen && (
+          <div className="mt-3 px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-200 text-sm">
+            Outside the 10am-8pm Central window. You can preview and test, but sending is paused until it opens.
+          </div>
+        )}
+
+        {/* Recipients preview */}
+        <div className="mt-4">
+          <div className="text-sm font-semibold text-white mb-1">{selected.length} will be texted{eligible.length !== selected.length ? ` (of ${eligible.length} eligible)` : ''}</div>
+          <div className="space-y-1.5 max-h-56 overflow-y-auto">
+            {eligible.map((b) => (
+              <label key={b.id} className="flex items-start gap-2 rounded-lg bg-slate-900/40 border border-slate-700/60 px-3 py-2 cursor-pointer">
+                <input type="checkbox" checked={!!checked[b.id]} disabled={running} onChange={(e) => setChecked((s) => ({ ...s, [b.id]: e.target.checked }))} className="mt-0.5 h-4 w-4 accent-indigo-500" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm text-white font-medium">{b.full_name || b.name || 'Buyer'} <span className="text-xs text-slate-500">{b.phone || 'no phone'}</span></div>
+                  <div className="text-xs text-slate-400 mt-0.5">{fillMsg(message, b)}</div>
+                </div>
+              </label>
+            ))}
+            {!eligible.length && <div className="text-sm text-slate-400">No eligible buyers for this property right now.</div>}
+          </div>
+        </div>
+
+        {/* Skipped */}
+        {skipped.length > 0 && (
+          <details className="mt-3">
+            <summary className="text-xs text-slate-400 cursor-pointer">{skipped.length} skipped (why)</summary>
+            <div className="mt-2 space-y-1">
+              {skipped.map(({ b, reason }) => (
+                <div key={b.id} className="text-xs text-slate-500 flex justify-between gap-2">
+                  <span>{b.full_name || b.name || 'Buyer'}</span><span className="text-slate-600">{reason}</span>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+
+        {/* Progress / controls */}
+        {running || done > 0 ? (
+          <div className="mt-4">
+            <div className="h-2 rounded-full bg-slate-700 overflow-hidden">
+              <div className="h-full bg-indigo-500 transition-all" style={{ width: `${selected.length ? Math.round((done / selected.length) * 100) : 0}%` }} />
+            </div>
+            <div className="text-xs text-slate-400 mt-1">{status} ({done}/{selected.length})</div>
+          </div>
+        ) : null}
+
+        <div className="flex justify-end gap-2 mt-5">
+          {running ? (
+            <button onClick={stop} className="px-4 py-2 text-sm font-semibold rounded-lg bg-rose-600 hover:bg-rose-500 text-white">Stop</button>
+          ) : (
+            <>
+              <button onClick={onClose} className="px-3 py-2 text-sm font-semibold rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200">Close</button>
+              <button onClick={start} disabled={!selected.length || !windowOpen} className="px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50">
+                Start sending ({selected.length})
+              </button>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
