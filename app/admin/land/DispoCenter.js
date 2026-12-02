@@ -374,6 +374,7 @@ function TextBuyers({ propLabel, buyers, onClose, onSent }) {
   const [confirmAnyway, setConfirmAnyway] = useState(false);
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState(0);
+  const [total, setTotal] = useState(0);         // snapshot of how many this run will send
   const [log, setLog] = useState([]);            // {name, ok}
   const [status, setStatus] = useState('');
   const [testTo, setTestTo] = useState('');
@@ -408,8 +409,8 @@ function TextBuyers({ propLabel, buyers, onClose, onSent }) {
     const windowOk = () => (anyway ? inLegalWindow() : inSendWindow());
     if (!selected.length || !windowOk()) return;
     setSendAnyway(!!anyway); setConfirmAnyway(false);
-    stopRef.current = false; setRunning(true); setDone(0); setLog([]); setStatus('Sending…');
     const queue = [...selected];
+    stopRef.current = false; setRunning(true); setDone(0); setTotal(queue.length); setLog([]); setStatus('Sending…');
     let i = 0;
     const step = async () => {
       if (stopRef.current || i >= queue.length) { setRunning(false); setStatus(stopRef.current ? 'Stopped.' : 'All done.'); onSent && onSent(); return; }
@@ -421,7 +422,7 @@ function TextBuyers({ propLabel, buyers, onClose, onSent }) {
       i += 1;
       if (!stopRef.current && i < queue.length) {
         const gap = (120 + Math.random() * 120) * 1000; // 2-4 min
-        setStatus(`Sent ${i} of ${queue.length}. Next in ${Math.round(gap / 60000 * 10) / 10} min…`);
+        setStatus(`Next in ${Math.round(gap / 60000 * 10) / 10} min…`);
         timerRef.current = setTimeout(step, gap);
       } else {
         setRunning(false); setStatus('All done.'); onSent && onSent();
@@ -515,9 +516,9 @@ function TextBuyers({ propLabel, buyers, onClose, onSent }) {
         {running || done > 0 ? (
           <div className="mt-4">
             <div className="h-2 rounded-full bg-slate-700 overflow-hidden">
-              <div className="h-full bg-indigo-500 transition-all" style={{ width: `${selected.length ? Math.round((done / selected.length) * 100) : 0}%` }} />
+              <div className="h-full bg-indigo-500 transition-all" style={{ width: `${total ? Math.round((done / total) * 100) : 0}%` }} />
             </div>
-            <div className="text-xs text-slate-400 mt-1">{status} ({done}/{selected.length})</div>
+            <div className="text-xs text-slate-400 mt-1">{done} of {total} sent{status ? ` · ${status}` : ''}</div>
           </div>
         ) : null}
 
