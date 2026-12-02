@@ -43,6 +43,7 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
   const [reviewOpen, setReviewOpen] = useState(false);
   const [checked, setChecked] = useState({});      // lead id -> true (which flagged buyers to archive)
   const [confirming, setConfirming] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
 
   const STAGES = (stages && stages.length) ? stages : DEFAULT_STAGES;
   const STAGE_VALUES = STAGES.map((s) => s.value);
@@ -123,8 +124,30 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
     if (src) return { label: `Source: ${src} (not Facebook)`, tone: 'other' };
     return { label: 'No Facebook click or UTM on their visit', tone: 'nofb' };
   };
-  const flagged = scoped.filter((b) => !fromFb(b) && !isArchived(b));
+  // Dismissed = Jordan reviewed it and chose to keep it (not archive). Durable flag
+  // in form_data so it NEVER flags again - "Clear"/"Hide" used to forget on reload.
+  const isDismissed = (b) => b?.form_data?.archive_review_dismissed === true;
+  const flagged = scoped.filter((b) => !fromFb(b) && !isArchived(b) && !isDismissed(b));
   const checkedIds = flagged.filter((b) => checked[b.id]).map((b) => b.id);
+
+  // Mark flagged buyers as reviewed-and-kept so the banner clears for good.
+  const dismissFlags = async (ids) => {
+    const list = (ids || []).filter(Boolean);
+    if (!list.length) return;
+    setDismissing(true);
+    try {
+      for (const id of list) {
+        const b = buyers.find((x) => x.id === id);
+        const fd = { ...(b?.form_data || {}), archive_review_dismissed: true, archive_review_dismissed_at: new Date().toISOString() };
+        await supabase.from('leads').update({ form_data: fd }).eq('id', id);
+      }
+    } finally {
+      setDismissing(false);
+      setChecked({});
+      setReviewOpen(false);
+      if (onReload) onReload();
+    }
+  };
 
   // Buyers who texted us back and haven't been answered: their last contact is
   // inbound. Surfaced at the top of the tab so a reply never gets missed.
@@ -229,13 +252,18 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
       {/* DISPO ARCHIVE review: never archive blind. Open the list, pick who to archive. */}
       {flagged.length > 0 && onSetStage && (
         <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 overflow-hidden">
-          <button onClick={() => setReviewOpen((v) => !v)} className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left">
-            <div className="text-sm text-amber-200">
+          <div className="w-full flex items-center justify-between gap-3 px-4 py-3">
+            <button onClick={() => setReviewOpen((v) => !v)} className="flex-1 text-left text-sm text-amber-200">
               <span className="font-semibold">{flagged.length}</span> buyer{flagged.length === 1 ? '' : 's'} not confirmed from a Facebook campaign.
               <span className="text-amber-300/80"> Review before archiving. Nothing archives automatically.</span>
+            </button>
+            <div className="flex items-center gap-3 whitespace-nowrap">
+              <button onClick={() => setReviewOpen((v) => !v)} className="text-amber-300 text-xs font-semibold hover:text-amber-200">{reviewOpen ? 'Hide' : 'Review'}</button>
+              <button onClick={() => dismissFlags(flagged.map((b) => b.id))} disabled={dismissing}
+                title="Reviewed - keep these buyers and stop flagging them. This won't delete or archive anyone."
+                className="text-slate-300 text-xs font-semibold hover:text-white disabled:opacity-50">{dismissing ? 'Clearing…' : 'Dismiss ✕'}</button>
             </div>
-            <span className="text-amber-300 text-xs font-semibold whitespace-nowrap">{reviewOpen ? 'Hide' : 'Review'}</span>
-          </button>
+          </div>
           {reviewOpen && (
             <div className="border-t border-amber-500/20 px-4 py-3">
               <div className="space-y-2">
@@ -257,10 +285,15 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
                         </div>
                         <div className={`text-xs mt-0.5 ${toneCls}`}>{r.label}</div>
                       </div>
-                      {onOpenLead && (
-                        <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpenLead(b); }}
-                          className="text-xs font-semibold text-blue-300 hover:text-blue-200 whitespace-nowrap mt-0.5">Open card</button>
-                      )}
+                      <div className="flex items-center gap-3 whitespace-nowrap mt-0.5">
+                        {onOpenLead && (
+                          <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpenLead(b); }}
+                            className="text-xs font-semibold text-blue-300 hover:text-blue-200">Open card</button>
+                        )}
+                        <button onClick={(e) => { e.preventDefault(); e.stopPropagation(); dismissFlags([b.id]); }} disabled={dismissing}
+                          title="Reviewed - keep this buyer and stop flagging them"
+                          className="text-xs font-semibold text-slate-400 hover:text-white disabled:opacity-50">Keep</button>
+                      </div>
                     </label>
                   );
                 })}
