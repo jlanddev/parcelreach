@@ -334,7 +334,11 @@ const STAGE_BOOKED = ['TOUR_BOOKED', 'CONFIRMED', 'INFO_PACKET_SENT', 'OFFER_REC
 const firstNameOf = (b) => String(b.full_name || b.name || '').trim().split(/\s+/)[0] || '';
 const fillMsg = (tmpl, b) => String(tmpl || '').replace(/\{\s*first[\s_]*name\s*\}|\{\s*first\s*\}|\{\s*name\s*\}/gi, firstNameOf(b) || 'there');
 const centralHour = () => { try { return Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hour12: false, hourCycle: 'h23' }).formatToParts(new Date()).find((p) => p.type === 'hour').value) % 24; } catch { return -1; } };
-const inSendWindow = () => { const h = centralHour(); return h >= 10 && h < 20; };
+const inSendWindow = () => { const h = centralHour(); return h >= 10 && h < 20; };      // preferred 10am-8pm Central
+const inLegalWindow = () => { const h = centralHour(); return h >= 8 && h < 21; };       // hard TCPA limit 8am-9pm, never overridable
+// Skip reasons a human can override and send anyway. Opt-out (STOP) and no phone
+// are NEVER overridable.
+const OVERRIDABLE_SKIPS = ['Tour already booked', 'Replied in last 48h', 'Texted in last 24h', 'Archived'];
 
 // Skip reason for a buyer in the bulk texter, or null if they're eligible.
 const buyerSkipReason = (b) => {
@@ -365,6 +369,9 @@ function TextBuyers({ propLabel, buyers, onClose, onSent }) {
   const [message, setMessage] = useState(templateFor(propLabel));
   // Default: every eligible buyer checked.
   const [checked, setChecked] = useState(() => { const init = {}; eligible.forEach((b) => { init[b.id] = true; }); return init; });
+  const [include, setInclude] = useState({});    // overridden skipped buyers to add back in
+  const [sendAnyway, setSendAnyway] = useState(false);
+  const [confirmAnyway, setConfirmAnyway] = useState(false);
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState(0);
   const [log, setLog] = useState([]);            // {name, ok}
@@ -374,7 +381,9 @@ function TextBuyers({ propLabel, buyers, onClose, onSent }) {
   const stopRef = useRef(false);
   const timerRef = useRef(null);
 
-  const selected = eligible.filter((b) => checked[b.id]);
+  // Buyers pulled back in from the skipped list (only overridable reasons).
+  const overrideList = skipped.filter((x) => OVERRIDABLE_SKIPS.includes(x.reason) && include[x.b.id]).map((x) => x.b);
+  const selected = eligible.filter((b) => checked[b.id]).concat(overrideList);
 
   useEffect(() => () => { stopRef.current = true; if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
@@ -393,14 +402,18 @@ function TextBuyers({ propLabel, buyers, onClose, onSent }) {
     setTestState(ok ? 'Test sent. Check your phone.' : 'Test failed to send.');
   };
 
-  const start = () => {
-    if (!selected.length || !inSendWindow()) return;
+  // anyway = true means the human chose "Send now anyway" outside 10am-8pm. Even
+  // then, sending is hard-capped to the 8am-9pm legal window and can never pass it.
+  const start = (anyway) => {
+    const windowOk = () => (anyway ? inLegalWindow() : inSendWindow());
+    if (!selected.length || !windowOk()) return;
+    setSendAnyway(!!anyway); setConfirmAnyway(false);
     stopRef.current = false; setRunning(true); setDone(0); setLog([]); setStatus('Sending…');
     const queue = [...selected];
     let i = 0;
     const step = async () => {
       if (stopRef.current || i >= queue.length) { setRunning(false); setStatus(stopRef.current ? 'Stopped.' : 'All done.'); onSent && onSent(); return; }
-      if (!inSendWindow()) { setStatus('Paused: outside 10am-8pm Central. Will resume when the window opens.'); timerRef.current = setTimeout(step, 60000); return; }
+      if (!windowOk()) { setStatus(anyway ? 'Paused: outside the 8am-9pm legal window.' : 'Paused: outside 10am-8pm Central. Will resume when the window opens.'); timerRef.current = setTimeout(step, 60000); return; }
       const b = queue[i];
       const ok = await sendOne(b.phone, fillMsg(message, b), b.id);
       setLog((l) => [...l, { name: b.full_name || b.name || 'Buyer', ok }]);
@@ -420,6 +433,7 @@ function TextBuyers({ propLabel, buyers, onClose, onSent }) {
   const stop = () => { stopRef.current = true; if (timerRef.current) clearTimeout(timerRef.current); setRunning(false); setStatus('Stopped.'); };
 
   const windowOpen = inSendWindow();
+  const legalOpen = inLegalWindow();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={running ? undefined : onClose}>
@@ -441,9 +455,14 @@ function TextBuyers({ propLabel, buyers, onClose, onSent }) {
           {testState && <span className="text-xs text-slate-400">{testState}</span>}
         </div>
 
-        {!windowOpen && (
+        {!windowOpen && legalOpen && (
           <div className="mt-3 px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-200 text-sm">
-            Outside the 10am-8pm Central window. You can preview and test, but sending is paused until it opens.
+            Outside the usual 10am-8pm Central window. You can still send now (it's within the 8am-9pm legal window) using "Send now anyway".
+          </div>
+        )}
+        {!legalOpen && (
+          <div className="mt-3 px-3 py-2 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-200 text-sm">
+            Sending is closed. It's before 8am or after 9pm Central, the legal limit, so nothing can go out, not even with an override.
           </div>
         )}
 
@@ -464,16 +483,30 @@ function TextBuyers({ propLabel, buyers, onClose, onSent }) {
           </div>
         </div>
 
-        {/* Skipped */}
+        {/* Skipped (with override) */}
         {skipped.length > 0 && (
-          <details className="mt-3">
-            <summary className="text-xs text-slate-400 cursor-pointer">{skipped.length} skipped (why)</summary>
-            <div className="mt-2 space-y-1">
-              {skipped.map(({ b, reason }) => (
-                <div key={b.id} className="text-xs text-slate-500 flex justify-between gap-2">
-                  <span>{b.full_name || b.name || 'Buyer'}</span><span className="text-slate-600">{reason}</span>
-                </div>
-              ))}
+          <details className="mt-3" open={overrideList.length > 0}>
+            <summary className="text-xs text-slate-400 cursor-pointer">{skipped.length} skipped — check "Include anyway" to add one back</summary>
+            <div className="mt-2 space-y-1.5">
+              {skipped.map(({ b, reason }) => {
+                const canOverride = OVERRIDABLE_SKIPS.includes(reason);
+                return (
+                  <div key={b.id} className="flex items-center justify-between gap-2 text-xs rounded-lg bg-slate-900/40 border border-slate-700/50 px-2.5 py-1.5">
+                    <div className="min-w-0">
+                      <span className="text-slate-200">{b.full_name || b.name || 'Buyer'}</span>
+                      <span className="text-slate-500"> · {reason}</span>
+                    </div>
+                    {canOverride ? (
+                      <label className="flex items-center gap-1.5 text-slate-300 whitespace-nowrap cursor-pointer">
+                        <input type="checkbox" checked={!!include[b.id]} disabled={running} onChange={(e) => setInclude((s) => ({ ...s, [b.id]: e.target.checked }))} className="h-3.5 w-3.5 accent-indigo-500" />
+                        Include anyway
+                      </label>
+                    ) : (
+                      <span className="text-slate-600 whitespace-nowrap">Locked</span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </details>
         )}
@@ -494,13 +527,33 @@ function TextBuyers({ propLabel, buyers, onClose, onSent }) {
           ) : (
             <>
               <button onClick={onClose} className="px-3 py-2 text-sm font-semibold rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200">Close</button>
-              <button onClick={start} disabled={!selected.length || !windowOpen} className="px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50">
-                Start sending ({selected.length})
-              </button>
+              {windowOpen ? (
+                <button onClick={() => start(false)} disabled={!selected.length} className="px-4 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50">
+                  Start sending ({selected.length})
+                </button>
+              ) : (
+                <button onClick={() => setConfirmAnyway(true)} disabled={!selected.length || !legalOpen} className="px-4 py-2 text-sm font-semibold rounded-lg bg-amber-600 hover:bg-amber-500 text-white disabled:opacity-50">
+                  Send now anyway ({selected.length})
+                </button>
+              )}
             </>
           )}
         </div>
       </div>
+
+      {/* Confirm sending outside the usual window */}
+      {confirmAnyway && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4" onClick={() => setConfirmAnyway(false)}>
+          <div className="w-full max-w-sm bg-slate-800 border border-slate-700 rounded-2xl p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="text-base font-bold text-white mb-2">Send outside 10am-8pm?</div>
+            <div className="text-sm text-slate-300 mb-4">It's outside the usual window but still within the 8am-9pm legal window. This will start the drip to {selected.length} buyer{selected.length === 1 ? '' : 's'} now.</div>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setConfirmAnyway(false)} className="px-3 py-2 text-sm font-semibold rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200">Cancel</button>
+              <button onClick={() => start(true)} className="px-4 py-2 text-sm font-semibold rounded-lg bg-amber-600 hover:bg-amber-500 text-white">Send now</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
