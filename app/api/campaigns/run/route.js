@@ -6,6 +6,15 @@ import { fillTokens } from '@/lib/messageTokens';
 
 const DAY = 86400000;
 
+// EMERGENCY HARD STOP (2026-12-02): a seller drip reached a buyer (Penny), because
+// the enrollment selector never excluded source='dispo-buyer'. Until the follow-up
+// system is rebuilt and Jordan approves a test, ALL bulk drip sending and ALL
+// auto-enrollment are forced off here in code, no matter what CAMPAIGNS_LIVE says.
+// Queued texts stay pending but CANNOT send. Appointment reminders (transactional,
+// tied to a booked meeting) are intentionally left running. Flip to false ONLY on
+// Jordan's explicit go-ahead to resume.
+const DRIP_HARD_STOP = true;
+
 // Campaign scheduler tick. Sends any drip texts that are due, logs them to the
 // lead timeline (same as a manual text), and marks the queue item done. Call
 // steps are already scheduled_tasks, so this only handles text steps. Skips
@@ -49,8 +58,8 @@ async function run(request) {
   //   They send on any real scheduled tick (outside quiet hours) whenever the
   //   reminder campaign is active, REGARDLESS of CAMPAIGNS_LIVE, so pausing the
   //   drip never silences appointment reminders.
-  const live = process.env.CAMPAIGNS_LIVE === 'true';
-  const dryRun = previewOnly || !live || quiet;        // bulk drip / auto-enroll
+  const live = process.env.CAMPAIGNS_LIVE === 'true' && !DRIP_HARD_STOP;
+  const dryRun = previewOnly || !live || quiet || DRIP_HARD_STOP;  // bulk drip / auto-enroll
   const remindersDry = previewOnly || quiet;            // appointment reminders
 
   // DRIP THROTTLE: never fire a big burst (carriers flag high velocity as spam).
