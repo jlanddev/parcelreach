@@ -4824,8 +4824,9 @@ export default function LandLeadsAdminPage() {
                       {(lead.source === 'dispo-buyer' || lead.form_data?.buyer) && lead.form_data?.tour_at && (() => {
                         const fd = lead.form_data || {};
                         const label = fd.tour_label || (new Date(fd.tour_at).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' CT');
-                        const stage = (lead.pipeline_status || lead.status || '').toUpperCase();
-                        const confirmed = stage === 'CONFIRMED';
+                        // Confirmed = the buyer replied (which unlocks the package). The
+                        // booking itself counts the moment they submit, no reply needed.
+                        const confirmed = fd.tour_pending_info === false;
                         return (
                           <div className="mb-3 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2">
                             <div className="flex items-center gap-2">

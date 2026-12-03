@@ -161,37 +161,49 @@ export async function POST(request) {
     const first = (lead.full_name || lead.name || '').trim().split(/\s+/)[0] || 'there';
     const shortLink = buildTourLink(key, code);
 
-    // Messages come from the editable per-property sequence (tour_sequences),
-    // NOT hardcoded. buyer-book sends the "right after booking" steps; the
-    // package + welcome ("on first reply") are sent by the inbound webhook, and
-    // the before/after-tour reminders by the campaign runner.
+    // Messages all come from the editable per-property sequence (tour_sequences),
+    // NOT hardcoded. buyer-book sends the buyer "right after booking" steps AND
+    // the internal "guide: new tour booked" notification to the guide's number.
     const seq = await getTourSequence(sb, key);
     const dp = tourDateParts(startAt);
-    const baseCtx = { first_name: first, tour_date: dp.date, tour_time: dp.time, guide_name: seq.guide_name, tour_link: shortLink };
+    const qual = fd.qualify || {};
+    const baseCtx = {
+      first_name: first, property: seq.property_name, tour_date: dp.date, tour_time: dp.time,
+      guide_name: seq.guide_name, tour_link: shortLink,
+      buyer_name: lead.full_name || lead.name || '', buyer_phone: lead.phone || '', buyer_email: lead.email || '',
+      budget: qual.budget || '', down_payment: qual.down_payment || '', timeline: qual.timeline || '',
+    };
     const onBooking = stepsForTrigger(seq, 'on_booking');
+    const guideSteps = stepsForTrigger(seq, 'guide_booking');
     const rendered = onBooking.map((s) => fillTourTokens(s.text, { ...baseCtx, sender: s.sender }));
+    const guideRendered = guideSteps.map((s) => fillTourTokens(s.text, { ...baseCtx, sender: s.sender }));
 
-    let texts = { sent: 0, total: rendered.length };
-    if (body.send_texts !== false && lead.phone) {
+    let texts = { sent: 0, total: rendered.length, guide: false };
+    if (body.send_texts !== false) {
       const origin = new URL(request.url).origin;
-      const send = async (message) => {
+      // withLead=false => a pure send (no lead logging/cadence/opt-out side
+      // effects). The guide notification is internal, so it is NOT logged on the
+      // buyer lead and never touches the buyer's reply-exit or drips.
+      const send = async (to, message, withLead) => {
+        if (!to) return false;
         try {
           const r = await fetch(`${origin}/api/pb/send-sms`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ to: lead.phone, message, leadId }),
+            body: JSON.stringify(withLead ? { to, message, leadId } : { to, message }),
           });
           const j = await r.json().catch(() => ({}));
           return r.ok && (j.ok !== false);
         } catch { return false; }
       };
-      for (const message of rendered) { if (await send(message)) texts.sent++; }
+      if (lead.phone) for (const message of rendered) { if (await send(lead.phone, message, true)) texts.sent++; }
+      if (seq.guide_phone) for (const message of guideRendered) { if (await send(seq.guide_phone, message, false)) texts.guide = true; }
     }
 
     return NextResponse.json({
       ok: true, leadId, bookingId, locked: !!bookingId,
       start_at: startAt, tour_label: when.label,
       tour_code: code, short_link: shortLink, tour_card_url: tourCardUrl,
-      texts, messages: { on_booking: rendered },
+      texts, messages: { on_booking: rendered, guide: guideRendered },
     }, { headers: cors });
   } catch (err) {
     console.error('[buyer-book]', err);

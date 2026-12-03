@@ -137,7 +137,7 @@ export async function POST(request) {
             // Messages come from the editable per-property sequence, not hardcoded.
             const seq = await getTourSequence(supabase, propSlug);
             const dp = fd2.tour_at ? tourDateParts(fd2.tour_at) : { date: 'soon', time: '' };
-            const ctx = { first_name: first, tour_date: dp.date, tour_time: dp.time, guide_name: seq.guide_name, tour_link: buildTourLink(propSlug, code) };
+            const ctx = { first_name: first, property: seq.property_name, tour_date: dp.date, tour_time: dp.time, guide_name: seq.guide_name, tour_link: buildTourLink(propSlug, code) };
             const origin = new URL(request.url).origin;
             const send = (msg) => fetch(`${origin}/api/pb/send-sms`, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -146,9 +146,10 @@ export async function POST(request) {
             for (const s of stepsForTrigger(seq, 'on_reply')) {
               await send(fillTourTokens(s.text, { ...ctx, sender: s.sender }));
             }
-            // Their reply confirms the tour: advance Tour Booked -> Confirmed, and
-            // disarm so a later reply doesn't re-send the package.
-            await supabase.from('leads').update({ pipeline_status: 'CONFIRMED', status: 'confirmed' }).in('id', dupIds).then(() => {}, () => {});
+            // The booking already counts (Tour Booked on submit, guide already
+            // notified). A reply just unlocks the package link above; it does NOT
+            // change the stage. Disarm so a later reply won't re-send, and mark
+            // that they replied (the card's "Confirmed" state keys off this).
             for (const l of cards) {
               if (l.form_data && l.form_data.tour_pending_info === true) {
                 await supabase.from('leads').update({ form_data: { ...l.form_data, tour_pending_info: false, tour_info_sent_at: new Date().toISOString() } }).eq('id', l.id).then(() => {}, () => {});

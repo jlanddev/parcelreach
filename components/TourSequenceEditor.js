@@ -8,12 +8,14 @@ import { useState, useEffect, useRef } from 'react';
 // (Dispo tab); omit to show the property picker (Campaigns tab).
 
 const TRIGGERS = [
-  { value: 'on_booking', label: 'Right after booking' },
-  { value: 'on_reply', label: 'On first reply' },
-  { value: 'before_tour', label: 'Hours before the tour' },
-  { value: 'after_tour', label: 'Hours after the tour' },
+  { value: 'on_booking', label: 'Buyer: right after booking' },
+  { value: 'on_reply', label: 'Buyer: on first reply' },
+  { value: 'before_tour', label: 'Buyer: hours before the tour' },
+  { value: 'after_tour', label: 'Buyer: hours after the tour' },
+  { value: 'guide_booking', label: 'Guide: new tour booked' },
+  { value: 'guide_change', label: 'Guide: reschedule or cancel' },
 ];
-const TOKENS = ['first_name', 'tour_date', 'tour_time', 'guide_name', 'tour_link'];
+const TOKENS = ['first_name', 'property', 'tour_date', 'tour_time', 'guide_name', 'tour_link', 'buyer_name', 'buyer_phone', 'buyer_email', 'budget', 'down_payment', 'timeline'];
 
 export default function TourSequenceEditor({ propertyKey: initialKey = '', lockProperty = false }) {
   const [properties, setProperties] = useState([]);
@@ -88,10 +90,18 @@ export default function TourSequenceEditor({ propertyKey: initialKey = '', lockP
         <div className="text-slate-400 py-8 text-center">Loading…</div>
       ) : (
         <>
-          <div className="mb-4 flex items-center gap-2 flex-wrap">
-            <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Guide name (for {'{guide_name}'})</label>
-            <input value={seq.guide_name || ''} onChange={(e) => setSeq((s) => ({ ...s, guide_name: e.target.value }))}
-              placeholder="e.g. Boo" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white w-40" />
+          <div className="mb-4 flex items-center gap-x-5 gap-y-2 flex-wrap">
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Guide name</label>
+              <input value={seq.guide_name || ''} onChange={(e) => setSeq((s) => ({ ...s, guide_name: e.target.value }))}
+                placeholder="e.g. Boo" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white w-36" />
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Guide phone</label>
+              <input value={seq.guide_phone || ''} onChange={(e) => setSeq((s) => ({ ...s, guide_phone: e.target.value }))}
+                placeholder="(713) 555-0199" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white w-44" />
+              <span className="text-xs text-slate-500">gets the booking text</span>
+            </div>
           </div>
 
           <div className="space-y-3">
