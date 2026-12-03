@@ -77,6 +77,29 @@ export default function MondayPushButton({ lead, onToast, compact = false }) {
   const sentIds = new Set(sent.map((p) => String(p.board_id)));
   const whySelling = (lead.form_data?.whySelling || '').trim();
 
+  // Partner conversation thread (our sends + partner replies pulled from Monday).
+  const [thread, setThread] = useState([]);
+  const [threadLoading, setThreadLoading] = useState(false);
+  const [threadUnread, setThreadUnread] = useState(0);
+  const fmtTs = (iso) => {
+    try { return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+    catch { return ''; }
+  };
+  // Pull the thread + sync partner replies from Monday, then mark it read.
+  const loadThread = async (sync = true) => {
+    setThreadLoading(true);
+    try {
+      const r = await fetch(`/api/monday/thread?leadId=${encodeURIComponent(lead.id)}${sync ? '' : '&sync=0'}`);
+      const j = await r.json();
+      if (j.ok) {
+        setThread(Array.isArray(j.messages) ? j.messages : []);
+        setThreadUnread(j.unread || 0);
+        if (j.unread) { try { await fetch('/api/monday/thread', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: lead.id }) }); } catch { /* ignore */ } }
+      }
+    } catch { /* leave thread as-is */ }
+    finally { setThreadLoading(false); }
+  };
+
   const toggleBoard = (id) => setSelectedBoards((s) => {
     const n = new Set(s); const k = String(id);
     n.has(k) ? n.delete(k) : n.add(k);
@@ -89,6 +112,7 @@ export default function MondayPushButton({ lead, onToast, compact = false }) {
     if (typeof preloadNote === 'string') setSummary(preloadNote);
     setSelectedBoards(preselectBoardId ? new Set([String(preselectBoardId)]) : new Set());
     setComposerOpen(true);
+    if (sent.length > 0) loadThread(true); // only leads already pushed have a thread
     if (boards.length === 0) {
       setLoading(true);
       const b = await loadBoards();
@@ -167,6 +191,7 @@ export default function MondayPushButton({ lead, onToast, compact = false }) {
       }
     }
     if (latestPushes) setSent(latestPushes);
+    loadThread(false); // show the sends we just logged
     setSelectedBoards(new Set());
     setAttachments([]);
     setForceNew(false);
@@ -271,6 +296,41 @@ export default function MondayPushButton({ lead, onToast, compact = false }) {
             </div>
 
             <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+              {/* Conversation thread: our sends + partner replies pulled from Monday, pinned on top. */}
+              {(sent.length > 0 || thread.length > 0) && (
+                <div className="rounded-lg border border-slate-600 bg-slate-900/40 p-2.5">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-300">
+                      Conversation
+                      {threadUnread > 0 && <span className="min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">{threadUnread}</span>}
+                    </span>
+                    <button type="button" onClick={() => loadThread(true)} disabled={threadLoading} className="text-[10px] text-indigo-300 hover:text-indigo-100 disabled:opacity-50">
+                      {threadLoading ? 'Checking…' : '⟳ Check for replies'}
+                    </button>
+                  </div>
+                  {thread.length === 0 ? (
+                    <p className="text-[11px] text-slate-500">{threadLoading ? 'Loading…' : 'No messages yet. Your sends and partner replies will show here.'}</p>
+                  ) : (
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                      {thread.map((m) => {
+                        const out = m.direction === 'out';
+                        return (
+                          <div key={m.id} className={`flex ${out ? 'justify-end' : 'justify-start'}`}>
+                            <div className={`max-w-[85%] rounded-lg px-2.5 py-1.5 ${out ? 'bg-indigo-600/25 border border-indigo-500/30' : 'bg-slate-700/50 border border-slate-600'}`}>
+                              <div className={`text-[9px] font-semibold uppercase tracking-wide mb-0.5 ${out ? 'text-indigo-300' : 'text-emerald-300'}`}>
+                                {out ? `You → ${m.board_name || 'partner'}` : `${m.creator_name || 'Partner'} · ${m.board_name || ''}`}
+                                <span className="text-slate-500 font-normal normal-case ml-1.5">{fmtTs(m.created_at)}</span>
+                              </div>
+                              <p className="text-[11px] text-slate-200 whitespace-pre-wrap break-words">{m.body || '(no text)'}</p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Already sent: show which partners have this lead (and the note they got). */}
               {sent.length > 0 && (
                 <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5 space-y-1.5">

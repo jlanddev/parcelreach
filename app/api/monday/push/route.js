@@ -105,6 +105,25 @@ export async function POST(request) {
     const partner_pushes = [...prior.filter((p) => String(p.board_id) !== String(boardId)), entry];
     await supabase.from('leads').update({ partner_pushes }).eq('id', leadId).then(() => {}, () => {});
 
+    // Append this send to the partner THREAD (append-only history, unlike the
+    // upserted partner_pushes row). Best-effort; degrades if table not migrated.
+    try {
+      let outBody = noteSent || '';
+      const extras = [];
+      if (result.mapUploaded) extras.push('map');
+      if (result.filesUploaded) extras.push(result.filesUploaded + ' file' + (result.filesUploaded > 1 ? 's' : ''));
+      if (extras.length) outBody += (outBody ? '\n' : '') + '[sent ' + extras.join(' + ') + ']';
+      await supabase.from('partner_messages').insert({
+        lead_id: leadId,
+        board_id: String(boardId),
+        board_name: result.board,
+        direction: 'out',
+        body: outBody || null,
+        monday_update_id: result.updateId ? String(result.updateId) : null,
+        created_at: pushedAt,
+      });
+    } catch { /* partner_messages not migrated yet */ }
+
     return NextResponse.json({ ok: true, ...result, partner_pushes, durable: tableOk });
   } catch (err) {
     console.error('[monday push]', err);
