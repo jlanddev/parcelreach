@@ -118,7 +118,7 @@ export default function TourBooker({ lead, onClose, onBooked }) {
               </>
             )}
 
-            <button type="button" onClick={() => { setCustomMode((v) => !v); setSelSlot(null); }} className="text-xs text-blue-300 hover:text-blue-200 mb-3">
+            <button type="button" onClick={() => { setCustomMode((v) => !v); setSelSlot(null); if (!customDate) setCustomDate(todayStr); }} className="text-xs text-blue-300 hover:text-blue-200 mb-3">
               {customMode ? '← Back to the preset times' : 'Need a different time? Enter a custom time'}
             </button>
             {customMode && (
