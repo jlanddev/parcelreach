@@ -25,6 +25,7 @@ const OM_SEARCH_EMAILS = ['trevor@gowestlands.com', 'larry@landexitsolutions.com
 const isOmSearchEmail = (e) => OM_SEARCH_EMAILS.includes(String(e || '').trim().toLowerCase());
 import CampaignsPanel from '@/components/CampaignsPanel';
 import TourSequenceEditor from '@/components/TourSequenceEditor';
+import TourBooker from '@/components/TourBooker';
 import { timeAgo, channelLabel } from '@/lib/format';
 import { playDing } from '@/lib/sound';
 import { DIRECTIONS, OFFER_DIRECTIONS, GENERAL_DIRECTIONS, FOLLOWUP_BUCKETS, FOLLOWUP_KEYS, LOST_REASONS, formatOffer, mergeScript, firstTouch, touchForStep } from '@/lib/followups';
@@ -4746,6 +4747,17 @@ export default function LandLeadsAdminPage() {
 
 
   // Rich lead card shared by PPC Inflow and every pipeline-bucket tab.
+  const [tourBookerLead, setTourBookerLead] = useState(null);
+  const cancelTour = async (lead) => {
+    if (!lead) return;
+    try {
+      const r = await fetch('/api/book/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: lead.id }) });
+      const j = await r.json();
+      if (j.ok) { showToast('Tour cancelled, slot reopened', 'success'); fetchAllData(); }
+      else showToast('Cancel failed: ' + (j.error || ''), 'error');
+    } catch { showToast('Cancel failed', 'error'); }
+  };
+
   const renderLeadCard = (lead) => (
                   <div
                     key={lead.id}
@@ -4835,14 +4847,26 @@ export default function LandLeadsAdminPage() {
                               </svg>
                               <span className="text-sm font-semibold text-emerald-200">Tour: {label}</span>
                             </div>
-                            <div className="mt-1 text-xs font-semibold pl-6">
+                            <div className="mt-1 text-xs font-semibold pl-6 flex items-center gap-3">
                               {confirmed
                                 ? <span className="text-emerald-400">✓ Confirmed</span>
                                 : <span className="text-amber-400">Not confirmed yet</span>}
+                              <span className="text-slate-600">·</span>
+                              <button onClick={() => setTourBookerLead(lead)} className="text-blue-300 hover:text-blue-200">Reschedule</button>
+                              <button onClick={() => cancelTour(lead)} className="text-red-400 hover:text-red-300">Cancel</button>
                             </div>
                           </div>
                         );
                       })()}
+                      {(lead.source === 'dispo-buyer' || lead.form_data?.buyer) && !lead.form_data?.tour_at && (
+                        <button onClick={() => setTourBookerLead(lead)} className="mb-3 w-full rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-sm font-semibold text-blue-300 hover:bg-blue-500/20 flex items-center justify-center gap-2">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                          Book a tour
+                        </button>
+                      )}
+                      {tourBookerLead?.id === lead.id && (
+                        <TourBooker lead={lead} onClose={() => setTourBookerLead(null)} onBooked={() => { setTourBookerLead(null); fetchAllData(); }} />
+                      )}
 
                       {/* DEAL VALUE + REVIEW: engine estimate (auto-scored) + the human
                           reviewed value that feeds Google. Sellers only, never dispo

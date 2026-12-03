@@ -173,7 +173,7 @@ export async function POST(request) {
     const guideRendered = guideSteps.map((s) => fillTourTokens(s.text, baseCtx));
 
     let texts = { sent: 0, total: rendered.length, guide: false };
-    if (body.send_texts !== false) {
+    {
       const origin = new URL(request.url).origin;
       // withLead=false => a pure send (no lead logging/cadence/opt-out side
       // effects). The guide notification is internal, so it is NOT logged on the
@@ -189,8 +189,11 @@ export async function POST(request) {
           return r.ok && (j.ok !== false);
         } catch { return false; }
       };
-      if (lead.phone) for (const message of rendered) { if (await send(lead.phone, message, true)) texts.sent++; }
-      if (seq.guide_phone) for (const message of guideRendered) { if (await send(seq.guide_phone, message, false)) texts.guide = true; }
+      // Buyer texts: controlled by send_texts (a manual CRM booking can skip them).
+      if (body.send_texts !== false && lead.phone) for (const message of rendered) { if (await send(lead.phone, message, true)) texts.sent++; }
+      // Guide notification: independent, so a manual booking still pings the
+      // property's guide even when the buyer isn't texted.
+      if (body.notify_guide !== false && seq.guide_phone) for (const message of guideRendered) { if (await send(seq.guide_phone, message, false)) texts.guide = true; }
     }
 
     return NextResponse.json({
