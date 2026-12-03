@@ -232,6 +232,41 @@ async function run(request) {
     }
   } catch (e) { console.error('[campaign run] reminders failed', e?.message); }
 
+  // ---- Buyer TOUR reminders: the day before a booked tour, remind the buyer.
+  // Property-named (never the seller "Haven Ground" script above), transactional,
+  // sent at most once per tour (form_data.tour_reminded). If they never replied
+  // (so never got the package link), the reminder carries the /t/<code> link now.
+  // Window: tours ~2-26h out. Buyers only; respects opt-out + the send window. ----
+  try {
+    const winStart = new Date(Date.now() + 2 * 3600000).toISOString();
+    const winEnd = new Date(Date.now() + 26 * 3600000).toISOString();
+    const { data: tours } = await supabase.from('leads')
+      .select('id, source, full_name, name, phone, sms_opt_out, form_data')
+      .eq('source', 'dispo-buyer')
+      .gte('form_data->>tour_at', winStart).lte('form_data->>tour_at', winEnd)
+      .limit(50);
+    for (const lead of tours || []) {
+      const fd = lead.form_data || {};
+      if (!lead.phone || lead.sms_opt_out || fd.tour_reminded === true) continue;
+      if (perLeadSent.has(lead.id)) continue;
+      const slug = (fd.property && fd.property.slug) || 'oak-hill-reserve';
+      const domain = slug === 'gilbert-ranch' ? 'https://gilbertranchtx.com' : 'https://oakhillreserve.land';
+      const propName = slug === 'gilbert-ranch' ? 'Gilbert Ranch' : 'Oak Hill Reserve';
+      const first = String(lead.full_name || lead.name || '').trim().split(/\s+/)[0] || 'there';
+      const label = fd.tour_label || (new Date(fd.tour_at).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' CT');
+      const msg = (fd.tour_pending_info === true && fd.tour_code)
+        ? `Hi ${first}, reminder: your ${propName} tour is ${label}. Here's your tour package with directions to the gate and everything about the land:\n${domain}/t/${fd.tour_code}\n\nSee you there!`
+        : `Hi ${first}, reminder: your ${propName} tour is ${label}. Reply here if anything comes up. See you there!`;
+      if (remindersDry || !canSendNow()) { preview.push({ lead_id: lead.id, name: lead.full_name || lead.name || 'Lead', phone: lead.phone, message: `[TOUR REMINDER] ${msg}` }); continue; }
+      perLeadSent.add(lead.id);
+      await sendMessage({ to: lead.phone, message: msg });
+      const ri = new Date().toISOString();
+      await supabase.from('activities').insert({ lead_id: lead.id, activity_type: 'TEXT', direction: 'OUTBOUND', outcome: 'SENT', message_content: msg, created_at: ri, read_at: ri }).then(() => {}, () => {});
+      await supabase.from('leads').update({ form_data: { ...fd, tour_reminded: true, tour_reminded_at: ri } }).eq('id', lead.id).then(() => {}, () => {});
+      reminded++;
+    }
+  } catch (e) { console.error('[campaign run] tour reminders failed', e?.message); }
+
   // ---- Rule-based auto-enroll (bulk drip): any active campaign whose description
   // carries an [auto:<rule>:N] marker pulls in everyone matching that rule who isn't
   // already enrolled, then expands its steps for them. Rules:
