@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { reserveSlot, releaseSlot, normalizePropertyKey } from '@/lib/booking';
-import { getTourSequence, stepsForTrigger, fillTourTokens, tourDateParts, buildTourLink } from '@/lib/tourSequence';
+import { getTourSequence, stepsForTrigger, fillTourTokens, buildTourLink, tourCtx } from '@/lib/tourSequence';
 import crypto from 'crypto';
 
 // POST /api/buyer-book
@@ -158,25 +158,19 @@ export async function POST(request) {
       : `${info.domain}/tour.html?start=${encodeURIComponent(startAt)}&prop=${key}${schedEventId ? `&e=${encodeURIComponent(schedEventId)}` : ''}`;
     const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(info.gate_query)}`;
 
-    const first = (lead.full_name || lead.name || '').trim().split(/\s+/)[0] || 'there';
     const shortLink = buildTourLink(key, code);
 
     // Messages all come from the editable per-property sequence (tour_sequences),
-    // NOT hardcoded. buyer-book sends the buyer "right after booking" steps AND
-    // the internal "guide: new tour booked" notification to the guide's number.
+    // NOT hardcoded. buyer-book sends the buyer "right after booking" steps AND an
+    // internal guide notification. If the lead already had a different tour time,
+    // this is a RESCHEDULE, so the guide gets the "reschedule or cancel" text.
     const seq = await getTourSequence(sb, key);
-    const dp = tourDateParts(startAt);
-    const qual = fd.qualify || {};
-    const baseCtx = {
-      first_name: first, property: seq.property_name, tour_date: dp.date, tour_time: dp.time,
-      guide_name: seq.guide_name, tour_link: shortLink,
-      buyer_name: lead.full_name || lead.name || '', buyer_phone: lead.phone || '', buyer_email: lead.email || '',
-      budget: qual.budget || '', down_payment: qual.down_payment || '', timeline: qual.timeline || '',
-    };
+    const isReschedule = !!(fd.tour_at && fd.tour_at !== startAt);
+    const baseCtx = tourCtx(seq, { lead, startAt, code, change: isReschedule ? 'rescheduled' : '' });
     const onBooking = stepsForTrigger(seq, 'on_booking');
-    const guideSteps = stepsForTrigger(seq, 'guide_booking');
-    const rendered = onBooking.map((s) => fillTourTokens(s.text, { ...baseCtx, sender: s.sender }));
-    const guideRendered = guideSteps.map((s) => fillTourTokens(s.text, { ...baseCtx, sender: s.sender }));
+    const guideSteps = stepsForTrigger(seq, isReschedule ? 'guide_change' : 'guide_booking');
+    const rendered = onBooking.map((s) => fillTourTokens(s.text, baseCtx));
+    const guideRendered = guideSteps.map((s) => fillTourTokens(s.text, baseCtx));
 
     let texts = { sent: 0, total: rendered.length, guide: false };
     if (body.send_texts !== false) {

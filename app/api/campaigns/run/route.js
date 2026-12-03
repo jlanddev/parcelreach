@@ -3,7 +3,7 @@ import { sendMessage } from '@/lib/projectBlue';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { enrollLead, leadsForRule, PROTECTED_STAGES, campaignAudience, leadAudience } from '@/lib/campaignEnroll';
 import { fillTokens } from '@/lib/messageTokens';
-import { getTourSequence, fillTourTokens, tourDateParts, buildTourLink } from '@/lib/tourSequence';
+import { getTourSequence, fillTourTokens, tourCtx } from '@/lib/tourSequence';
 
 const DAY = 86400000;
 
@@ -264,9 +264,7 @@ async function run(request) {
       if (!sched.length) continue;
       sched.sort((a, b) => a.at - b.at);
       const pick = sched[0]; // one per lead per run; the next fires next tick
-      const first = String(lead.full_name || lead.name || '').trim().split(/\s+/)[0] || 'there';
-      const dp = tourDateParts(fd.tour_at);
-      const msg = fillTourTokens(pick.s.text, { first_name: first, tour_date: dp.date, tour_time: dp.time, guide_name: seq.guide_name, tour_link: buildTourLink(slug, fd.tour_code), sender: pick.s.sender });
+      const msg = fillTourTokens(pick.s.text, tourCtx(seq, { lead }));
       if (remindersDry || !canSendNow()) { preview.push({ lead_id: lead.id, name: lead.full_name || lead.name || 'Lead', phone: lead.phone, message: `[TOUR ${pick.s.trigger}] ${msg}` }); continue; }
       perLeadSent.add(lead.id);
       await sendMessage({ to: lead.phone, message: msg });

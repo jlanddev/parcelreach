@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin, findLeadByPhone } from '@/lib/supabaseAdmin';
 import { last10 } from '@/lib/projectBlue';
 import { autoCadenceOnOutboundText } from '@/lib/cadence';
-import { getTourSequence, stepsForTrigger, fillTourTokens, tourDateParts, buildTourLink } from '@/lib/tourSequence';
+import { getTourSequence, stepsForTrigger, fillTourTokens, tourCtx } from '@/lib/tourSequence';
 
 /**
  * Project Blue inbound message webhook.
@@ -136,15 +136,14 @@ export async function POST(request) {
             const first = String(target.full_name || target.name || '').trim().split(/\s+/)[0] || 'there';
             // Messages come from the editable per-property sequence, not hardcoded.
             const seq = await getTourSequence(supabase, propSlug);
-            const dp = fd2.tour_at ? tourDateParts(fd2.tour_at) : { date: 'soon', time: '' };
-            const ctx = { first_name: first, property: seq.property_name, tour_date: dp.date, tour_time: dp.time, guide_name: seq.guide_name, tour_link: buildTourLink(propSlug, code) };
+            const ctx = tourCtx(seq, { lead: target, code });
             const origin = new URL(request.url).origin;
             const send = (msg) => fetch(`${origin}/api/pb/send-sms`, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ to: contactPhone, message: msg, leadId: target.id }),
             }).then(() => true, () => false);
             for (const s of stepsForTrigger(seq, 'on_reply')) {
-              await send(fillTourTokens(s.text, { ...ctx, sender: s.sender }));
+              await send(fillTourTokens(s.text, ctx));
             }
             // The booking already counts (Tour Booked on submit, guide already
             // notified). A reply just unlocks the package link above; it does NOT

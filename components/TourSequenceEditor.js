@@ -92,6 +92,11 @@ export default function TourSequenceEditor({ propertyKey: initialKey = '', lockP
         <>
           <div className="mb-4 flex items-center gap-x-5 gap-y-2 flex-wrap">
             <div className="flex items-center gap-2">
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Sender name</label>
+              <input value={seq.sender_name || ''} onChange={(e) => setSeq((s) => ({ ...s, sender_name: e.target.value }))}
+                placeholder="Anthony" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white w-36" />
+            </div>
+            <div className="flex items-center gap-2">
               <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Guide name</label>
               <input value={seq.guide_name || ''} onChange={(e) => setSeq((s) => ({ ...s, guide_name: e.target.value }))}
                 placeholder="e.g. Boo" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white w-36" />
@@ -126,12 +131,7 @@ export default function TourSequenceEditor({ propertyKey: initialKey = '', lockP
                       hours {step.trigger === 'before_tour' ? 'before' : 'after'}
                     </span>
                   )}
-                  <span className="flex items-center gap-1 text-sm text-slate-400 ml-auto">
-                    From
-                    <input value={step.sender || ''} onChange={(e) => updateStep(i, { sender: e.target.value })}
-                      placeholder="Anthony" className="bg-slate-900 border border-slate-600 rounded-lg px-2 py-1 text-sm text-white w-24" />
-                  </span>
-                  <label className="flex items-center gap-1.5 text-sm text-slate-300 cursor-pointer select-none">
+                  <label className="flex items-center gap-1.5 text-sm text-slate-300 cursor-pointer select-none ml-auto">
                     <input type="checkbox" checked={step.enabled !== false} onChange={(e) => updateStep(i, { enabled: e.target.checked })} />
                     {step.enabled !== false ? 'On' : 'Off'}
                   </label>
