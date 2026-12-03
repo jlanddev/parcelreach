@@ -132,7 +132,7 @@ export async function POST(request) {
             const fd2 = target.form_data || {};
             const code = fd2.tour_code;
             const propSlug = (fd2.property && fd2.property.slug) || 'oak-hill-reserve';
-            const domain = propSlug === 'gilbert-ranch' ? 'gilbertranchtx.com' : 'oakhillreserve.land';
+            const domain = propSlug === 'gilbert-ranch' ? 'https://gilbertranchtx.com' : 'https://oakhillreserve.land';
             const propName = propSlug === 'gilbert-ranch' ? 'Gilbert Ranch' : 'Oak Hill Reserve';
             const day = fd2.tour_at ? new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'America/Chicago' }).format(new Date(fd2.tour_at)) : 'soon';
             const first = String(target.full_name || target.name || '').trim().split(/\s+/)[0] || 'there';

@@ -158,7 +158,7 @@ export async function POST(request) {
     const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(info.gate_query)}`;
 
     const first = (lead.full_name || lead.name || '').trim().split(/\s+/)[0] || 'there';
-    const shortLink = `${info.domain.replace(/^https?:\/\//, '')}/t/${code}`;
+    const shortLink = `${info.domain}/t/${code}`; // full https:// so iPhone linkifies it
 
     // Keyword-reply flow. Text 1 (now) carries NO link, so iPhone makes the link
     // tappable once they reply and carriers don't flag it as spam. The package
