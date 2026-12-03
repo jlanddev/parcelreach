@@ -4756,6 +4756,15 @@ export default function LandLeadsAdminPage() {
       setAgentsByProp(m);
     }).catch(() => {});
   }, []);
+  // Unread partner replies per lead (for the red dot on the Partners button). The
+  // 30-min cron syncs new Monday comments; this just reads the stored counts.
+  const [partnerUnread, setPartnerUnread] = useState({});
+  useEffect(() => {
+    const load = () => fetch('/api/monday/unread').then((r) => r.json()).then((j) => { if (j.ok) setPartnerUnread(j.counts || {}); }).catch(() => {});
+    load();
+    const iv = setInterval(load, 120000);
+    return () => clearInterval(iv);
+  }, []);
   const cancelTour = async (lead) => {
     if (!lead) return;
     try {
@@ -4891,7 +4900,7 @@ export default function LandLeadsAdminPage() {
                       {/* Send to partner (Partners tab only) */}
                       {activeTab === 'partners' && (
                         <div className="mb-4">
-                          <MondayPushButton lead={lead} onToast={(m, t) => showToast(m, t)} onSaveSummary={(id, text) => patchLead(id, { partner_summary: text })} onSaveCoordinates={(id, text) => patchLead(id, { partner_coordinates: text })} />
+                          <MondayPushButton lead={lead} onToast={(m, t) => showToast(m, t)} unread={partnerUnread[lead.id] || 0} onSaveSummary={(id, text) => patchLead(id, { partner_summary: text })} onSaveCoordinates={(id, text) => patchLead(id, { partner_coordinates: text })} />
                         </div>
                       )}
 
@@ -4993,7 +5002,7 @@ export default function LandLeadsAdminPage() {
                                 </div>
                                 {/* Push to partners, right from the card (sellers only; buyers never go to partners) */}
                                 {!(lead.source === 'dispo-buyer' || lead.form_data?.buyer) && (
-                                  <MondayPushButton lead={lead} onToast={(m, t) => showToast(m, t)} compact />
+                                  <MondayPushButton lead={lead} onToast={(m, t) => showToast(m, t)} compact unread={partnerUnread[lead.id] || 0} />
                                 )}
                             </div>
                             {last?.message_content && (

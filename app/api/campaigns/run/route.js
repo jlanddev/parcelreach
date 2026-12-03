@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { enrollLead, leadsForRule, PROTECTED_STAGES, campaignAudience, leadAudience } from '@/lib/campaignEnroll';
 import { fillTokens } from '@/lib/messageTokens';
 import { getTourSequence, fillTourTokens, tourCtx } from '@/lib/tourSequence';
+import { syncRepliesForLead } from '@/lib/partnerThread';
 
 const DAY = 86400000;
 
@@ -326,7 +327,22 @@ async function run(request) {
     }
   } catch (e) { console.error('[campaign run] auto-enroll failed', e?.message); }
 
-  return NextResponse.json({ ok: true, live, dryRun, centralHour: chHour, quiet, considered: (due || []).length, wouldSend: preview.length, preview: dryRun ? preview.slice(0, 50) : undefined, sent, reminded, skipped, failed, autoEnrolled, autoEnrollPreview: enrollDry ? autoPreview.slice(0, 50) : undefined });
+  // ---- Background partner-reply sync: pull new Monday comments on recently
+  // pushed leads so the Partners button lights up without opening each card. ----
+  let partnerReplies = 0;
+  if (!dryRun) {
+    try {
+      const since = new Date(Date.now() - 21 * DAY).toISOString();
+      const { data: recent } = await supabase.from('partner_pushes').select('lead_id').gte('pushed_at', since).limit(400);
+      const leadIds = [...new Set((recent || []).map((r) => r.lead_id))].slice(0, 60);
+      for (const lid of leadIds) {
+        const r = await syncRepliesForLead(supabase, lid);
+        partnerReplies += r.synced || 0;
+      }
+    } catch (e) { console.error('[campaign run] partner reply sync failed', e?.message); }
+  }
+
+  return NextResponse.json({ ok: true, live, dryRun, centralHour: chHour, quiet, considered: (due || []).length, wouldSend: preview.length, preview: dryRun ? preview.slice(0, 50) : undefined, sent, reminded, skipped, failed, autoEnrolled, partnerReplies, autoEnrollPreview: enrollDry ? autoPreview.slice(0, 50) : undefined });
 }
 
 export async function POST(request) { return run(request); }

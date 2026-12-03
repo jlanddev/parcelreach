@@ -24,7 +24,7 @@ function loadBoards() {
  * send to one, rewrite, send to the next. The composer stays open for that. Each
  * push remembers the exact note that partner received.
  */
-export default function MondayPushButton({ lead, onToast, compact = false }) {
+export default function MondayPushButton({ lead, onToast, compact = false, unread = 0 }) {
   const [boards, setBoards] = useState(boardsCache || []);
   const [loading, setLoading] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -77,27 +77,33 @@ export default function MondayPushButton({ lead, onToast, compact = false }) {
   const sentIds = new Set(sent.map((p) => String(p.board_id)));
   const whySelling = (lead.form_data?.whySelling || '').trim();
 
-  // Partner conversation thread (our sends + partner replies pulled from Monday).
+  // Partner conversations: our sends + partner replies pulled from Monday, one
+  // collapsible box per partner, with per-partner unread.
   const [thread, setThread] = useState([]);
   const [threadLoading, setThreadLoading] = useState(false);
-  const [threadUnread, setThreadUnread] = useState(0);
+  const [unreadByBoard, setUnreadByBoard] = useState({});
+  const [expandedBoard, setExpandedBoard] = useState(null);
   const fmtTs = (iso) => {
     try { return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
     catch { return ''; }
   };
-  // Pull the thread + sync partner replies from Monday, then mark it read.
   const loadThread = async (sync = true) => {
     setThreadLoading(true);
     try {
       const r = await fetch(`/api/monday/thread?leadId=${encodeURIComponent(lead.id)}${sync ? '' : '&sync=0'}`);
       const j = await r.json();
-      if (j.ok) {
-        setThread(Array.isArray(j.messages) ? j.messages : []);
-        setThreadUnread(j.unread || 0);
-        if (j.unread) { try { await fetch('/api/monday/thread', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: lead.id }) }); } catch { /* ignore */ } }
-      }
-    } catch { /* leave thread as-is */ }
+      if (j.ok) { setThread(Array.isArray(j.messages) ? j.messages : []); setUnreadByBoard(j.unreadByBoard || {}); }
+    } catch { /* leave as-is */ }
     finally { setThreadLoading(false); }
+  };
+  // Expand a partner's box and clear that partner's unread dot (mark read).
+  const openPartner = async (boardId) => {
+    const bid = String(boardId);
+    setExpandedBoard((cur) => (cur === bid ? null : bid));
+    if (unreadByBoard[bid]) {
+      setUnreadByBoard((m) => { const n = { ...m }; delete n[bid]; return n; });
+      try { await fetch('/api/monday/thread', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: lead.id, boardId: bid }) }); } catch { /* ignore */ }
+    }
   };
 
   const toggleBoard = (id) => setSelectedBoards((s) => {
@@ -205,6 +211,19 @@ export default function MondayPushButton({ lead, onToast, compact = false }) {
     else onToast && onToast(`Push failed: ${failNames.join(', ')}`, 'error');
   };
 
+  // Group thread messages per partner, and build the partner box list (every
+  // board this lead was pushed to, plus any board that has thread messages).
+  const threadByBoard = {};
+  thread.forEach((m) => { const b = String(m.board_id); (threadByBoard[b] = threadByBoard[b] || []).push(m); });
+  const partnerList = (() => {
+    const map = new Map();
+    sent.forEach((p) => map.set(String(p.board_id), { board_id: String(p.board_id), board_name: p.board_name, note: p.note, pushed_at: p.pushed_at }));
+    Object.keys(threadByBoard).forEach((bid) => {
+      if (!map.has(bid)) { const first = threadByBoard[bid][0]; map.set(bid, { board_id: bid, board_name: first.board_name, note: null, pushed_at: first.created_at }); }
+    });
+    return [...map.values()];
+  })();
+
   return (
     <div className={compact ? 'relative inline-block' : 'relative'} onClick={(e) => e.stopPropagation()}>
       {compact ? (
@@ -219,6 +238,9 @@ export default function MondayPushButton({ lead, onToast, compact = false }) {
           Partners
           {sent.length > 0 && (
             <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-indigo-500 text-white text-[10px] font-bold flex items-center justify-center">{sent.length}</span>
+          )}
+          {unread > 0 && (
+            <span className="absolute -top-1.5 -left-1.5 w-3 h-3 rounded-full bg-rose-500 ring-2 ring-slate-900" title={`${unread} new partner repl${unread === 1 ? 'y' : 'ies'}`} />
           )}
         </button>
       ) : (<>
@@ -296,54 +318,65 @@ export default function MondayPushButton({ lead, onToast, compact = false }) {
             </div>
 
             <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
-              {/* Conversation thread: our sends + partner replies pulled from Monday, pinned on top. */}
-              {(sent.length > 0 || thread.length > 0) && (
-                <div className="rounded-lg border border-slate-600 bg-slate-900/40 p-2.5">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wide text-slate-300">
-                      Conversation
-                      {threadUnread > 0 && <span className="min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">{threadUnread}</span>}
-                    </span>
+              {/* Partner conversations: one collapsible box per partner this lead
+                  was sent to. Click to open its thread (your sends + their Monday
+                  replies). A red dot = new replies from that partner. */}
+              {partnerList.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-400">Partner conversations</span>
                     <button type="button" onClick={() => loadThread(true)} disabled={threadLoading} className="text-[10px] text-indigo-300 hover:text-indigo-100 disabled:opacity-50">
                       {threadLoading ? 'Checking…' : '⟳ Check for replies'}
                     </button>
                   </div>
-                  {thread.length === 0 ? (
-                    <p className="text-[11px] text-slate-500">{threadLoading ? 'Loading…' : 'No messages yet. Your sends and partner replies will show here.'}</p>
-                  ) : (
-                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                      {thread.map((m) => {
-                        const out = m.direction === 'out';
-                        return (
-                          <div key={m.id} className={`flex ${out ? 'justify-end' : 'justify-start'}`}>
-                            <div className={`max-w-[85%] rounded-lg px-2.5 py-1.5 ${out ? 'bg-indigo-600/25 border border-indigo-500/30' : 'bg-slate-700/50 border border-slate-600'}`}>
-                              <div className={`text-[9px] font-semibold uppercase tracking-wide mb-0.5 ${out ? 'text-indigo-300' : 'text-emerald-300'}`}>
-                                {out ? `You → ${m.board_name || 'partner'}` : `${m.creator_name || 'Partner'} · ${m.board_name || ''}`}
-                                <span className="text-slate-500 font-normal normal-case ml-1.5">{fmtTs(m.created_at)}</span>
+                  {partnerList.map((p) => {
+                    const bid = p.board_id;
+                    const msgs = (threadByBoard[bid] || []).slice().sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+                    const isOpen = expandedBoard === bid;
+                    const nUnread = unreadByBoard[bid] || 0;
+                    const opened = (msgs.find((m) => m.direction === 'out') || {}).created_at || p.pushed_at;
+                    return (
+                      <div key={bid} className={`rounded-lg border overflow-hidden ${nUnread > 0 ? 'border-rose-500/50' : 'border-slate-600'} bg-slate-900/40`}>
+                        <button type="button" onClick={() => openPartner(bid)} className="w-full flex items-center justify-between gap-2 px-3 py-2 hover:bg-slate-800/50 text-left">
+                          <span className="min-w-0">
+                            <span className="flex items-center gap-1.5">
+                              <span className="text-[13px] font-semibold text-white truncate">{p.board_name}</span>
+                              {nUnread > 0 && <span className="min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center flex-shrink-0">{nUnread}</span>}
+                            </span>
+                            <span className="block text-[10px] text-slate-400">Opened with {p.board_name} {opened ? `· ${fmtTs(opened)}` : ''}{msgs.length ? ` · ${msgs.length} message${msgs.length > 1 ? 's' : ''}` : ''}</span>
+                          </span>
+                          <span className="flex items-center gap-2 flex-shrink-0">
+                            <span onClick={(e) => { e.stopPropagation(); openComposer(p.note || summary, bid); }} className="text-[10px] text-indigo-300 hover:text-indigo-100 cursor-pointer" title="Edit the note and resend to this partner">Edit / resend</span>
+                            <svg className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                          </span>
+                        </button>
+                        {isOpen && (
+                          <div className="px-3 pb-3 pt-1 border-t border-slate-700/60">
+                            {msgs.length === 0 ? (
+                              <p className="text-[11px] text-slate-500 py-1">{threadLoading ? 'Loading…' : 'No messages logged yet. New sends and their replies will show here.'}</p>
+                            ) : (
+                              <div className="space-y-2 max-h-56 overflow-y-auto pr-1 pt-1">
+                                {msgs.map((m) => {
+                                  const out = m.direction === 'out';
+                                  return (
+                                    <div key={m.id} className={`flex ${out ? 'justify-end' : 'justify-start'}`}>
+                                      <div className={`max-w-[85%] rounded-lg px-2.5 py-1.5 ${out ? 'bg-indigo-600/25 border border-indigo-500/30' : 'bg-slate-700/50 border border-slate-600'}`}>
+                                        <div className={`text-[9px] font-semibold uppercase tracking-wide mb-0.5 ${out ? 'text-indigo-300' : 'text-emerald-300'}`}>
+                                          {out ? 'You' : (m.creator_name || 'Partner')}
+                                          <span className="text-slate-500 font-normal normal-case ml-1.5">{fmtTs(m.created_at)}</span>
+                                        </div>
+                                        <p className="text-[11px] text-slate-200 whitespace-pre-wrap break-words">{m.body || '(no text)'}</p>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
                               </div>
-                              <p className="text-[11px] text-slate-200 whitespace-pre-wrap break-words">{m.body || '(no text)'}</p>
-                            </div>
+                            )}
                           </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Already sent: show which partners have this lead (and the note they got). */}
-              {sent.length > 0 && (
-                <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5 space-y-1.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wide text-emerald-300/90">Already sent to</span>
-                  {sent.map((p) => (
-                    <div key={p.board_id} className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-200">
-                        <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
-                        {p.board_name}
-                      </span>
-                      <button type="button" onClick={() => openComposer(p.note || summary, p.board_id)} className="text-[10px] text-emerald-300/90 hover:text-white flex-shrink-0" title="Load this note to edit and resend to this partner">Edit / resend</button>
-                    </div>
-                  ))}
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
               {/* Partner picker */}
