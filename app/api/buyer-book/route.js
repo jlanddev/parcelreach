@@ -111,7 +111,7 @@ export async function POST(request) {
     if (lErr || !lead) return NextResponse.json({ ok: false, error: 'lead not found' }, { status: 404, headers: cors });
 
     // Atomically reserve the slot (degrades to unlocked if the table isn't there).
-    const res = await reserveSlot(sb, { propertyKey: key, startAt, leadId, createdBy: 'buyer-book' });
+    const res = await reserveSlot(sb, { propertyKey: key, startAt, leadId, createdBy: 'buyer-book', allowCustom: body.allow_custom === true });
     if (!res.ok && res.taken) {
       return NextResponse.json({ ok: false, taken: true, error: 'That time was just taken, please pick another.' }, { status: 409, headers: cors });
     }
