@@ -5,6 +5,8 @@ const TZ = 'America/Chicago';
 function centralParts(date) { const o = {}; new Intl.DateTimeFormat('en-US', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(date).forEach((x) => { o[x.type] = x.value; }); return o; }
 function centralWallToUTC(y, mo, d, h, mi) { const guess = Date.UTC(y, mo - 1, d, h, mi); const cp = centralParts(new Date(guess)); const shown = Date.UTC(+cp.year, +cp.month - 1, +cp.day, +cp.hour, +cp.minute); return new Date(guess + (guess - shown)); }
 function fmtCentral(iso) { const d = new Date(iso); return { day: new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric' }).format(d), time: new Intl.DateTimeFormat('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit', hour12: true }).format(d) }; }
+// Central YYYY-MM-DD + HH:MM for the date/time inputs (to prefill a reschedule).
+function centralInputs(iso) { const p = centralParts(new Date(iso)); return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` }; }
 
 // Manual tour booking from the CRM. Pick a day + time (both shown), or enter a
 // custom time (e.g. noon), then Confirm. Books through the same engine (locks
@@ -41,7 +43,17 @@ export default function TourBooker({ lead, onClose, onBooked }) {
       setByDay(order.map((k) => m[k])); setSelDay(0); setLoading(false);
     }).catch(() => setLoading(false));
   };
-  useEffect(() => { if (lead) loadSlots(); }, [lead?.id]); // eslint-disable-line
+  useEffect(() => {
+    if (!lead) return;
+    loadSlots();
+    // Reschedule: open pre-filled on the current tour so you just nudge the time.
+    if (existing) {
+      const ci = centralInputs(existing);
+      setCustomMode(true); setCustomDate(ci.date); setCustomTime(ci.time);
+      const f = fmtCentral(existing);
+      setSelSlot({ iso: new Date(existing).toISOString(), timeLabel: f.time, dayLabel: f.day, custom: true });
+    }
+  }, [lead?.id]); // eslint-disable-line
 
   const todayStr = new Date().toLocaleDateString('en-CA');
   const maxD = new Date(); maxD.setFullYear(maxD.getFullYear() + 1);
@@ -86,7 +98,9 @@ export default function TourBooker({ lead, onClose, onBooked }) {
           <h3 className="text-lg font-bold text-white">{existing ? 'Reschedule tour' : 'Book a tour'}</h3>
           <button onClick={onClose} className="text-slate-400 hover:text-white text-xl leading-none">✕</button>
         </div>
-        <p className="text-sm text-slate-400 mb-4">{lead.full_name || lead.name || 'Buyer'} · {propName}</p>
+        <p className="text-sm text-slate-400 mb-1">{lead.full_name || lead.name || 'Buyer'} · {propName}</p>
+        {existing && <p className="text-xs text-slate-500 mb-4">Currently: <span className="text-slate-300">{lead.form_data?.tour_label || fmtCentral(existing).day + ' at ' + fmtCentral(existing).time}</span> — change the time (or date) below.</p>}
+        {!existing && <div className="mb-3" />}
 
         {loading ? (
           <div className="text-slate-400 py-6 text-center">Loading times…</div>
