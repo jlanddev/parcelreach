@@ -40,7 +40,8 @@ export async function OPTIONS() {
 
 export async function GET(_request, { params }) {
   try {
-    const id = params?.id;
+    const p = await params; // Next dynamic route params are async
+    const id = p?.id;
     if (!id) return NextResponse.json({ ok: false, error: 'id required' }, { status: 400, headers: cors });
     const sb = supabaseAdmin();
     const { data, error } = await sb.from('bookings')

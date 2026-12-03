@@ -32,7 +32,8 @@ export async function OPTIONS() {
 
 export async function GET(_request, { params }) {
   try {
-    const code = String(params?.code || '').toLowerCase();
+    const p = await params; // Next dynamic route params are async
+    const code = String(p?.code || '').toLowerCase();
     if (!code || !/^[a-z0-9]{3,12}$/.test(code)) {
       return NextResponse.json({ ok: false, error: 'bad code' }, { status: 400, headers: cors });
     }
