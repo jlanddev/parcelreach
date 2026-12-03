@@ -10,6 +10,7 @@ import AgentsManager from '@/components/AgentsManager';
 
 const TRIGGERS = [
   { value: 'on_booking', label: 'Buyer: right after booking' },
+  { value: 'on_reschedule', label: 'Buyer: when rescheduled' },
   { value: 'on_reply', label: 'Buyer: on first reply' },
   { value: 'before_tour', label: 'Buyer: hours before the tour' },
   { value: 'after_tour', label: 'Buyer: hours after the tour' },

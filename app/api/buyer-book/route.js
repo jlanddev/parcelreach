@@ -143,12 +143,15 @@ export async function POST(request) {
     // Stamp the appointment onto the lead: Dispo "Tour Booked" with date + time.
     // tour_code backs the short /t/<code> link; tour_pending_info arms the reply
     // trigger that sends the package link on their first reply.
+    const isReschedule = !!(fd.tour_at && fd.tour_at !== startAt);
     const code = (fd.tour_code && fd.tour_pending_info !== false) ? fd.tour_code : shortCode();
     const newFd = {
       ...fd,
       tour_at: startAt, tour_end_at: endAt, tour_label: when.label, tour_tz: 'America/Chicago',
       booking_id: bookingId,
-      tour_code: code, tour_pending_info: true,
+      // On a reschedule, keep their package-reply state as-is (they already have
+      // the link; don't re-ask for YES). A brand-new booking arms it.
+      tour_code: code, tour_pending_info: isReschedule ? (fd.tour_pending_info !== false) : true,
       fb_events: [...(Array.isArray(fd.fb_events) ? fd.fb_events : []), ...fbSent],
     };
     await sb.from('leads').update({
@@ -170,11 +173,14 @@ export async function POST(request) {
     // internal guide notification. If the lead already had a different tour time,
     // this is a RESCHEDULE, so the guide gets the "reschedule or cancel" text.
     const seq = await getTourSequence(sb, key);
-    const isReschedule = !!(fd.tour_at && fd.tour_at !== startAt);
     const baseCtx = tourCtx(seq, { lead, startAt, code, change: isReschedule ? 'rescheduled' : '' });
-    const onBooking = stepsForTrigger(seq, 'on_booking');
+    // Reschedule -> the short "moved to" message (not the full intro again); a
+    // new booking -> the confirmation. Built-in fallback if no step is defined.
+    const buyerSteps = stepsForTrigger(seq, isReschedule ? 'on_reschedule' : 'on_booking');
+    const rendered = (isReschedule && !buyerSteps.length)
+      ? [fillTourTokens('Hi {first_name}, your {property} tour is now set for {tour_date} at {tour_time}. See you then!', baseCtx)]
+      : buyerSteps.map((s) => fillTourTokens(s.text, baseCtx));
     const guideSteps = stepsForTrigger(seq, isReschedule ? 'guide_change' : 'guide_booking');
-    const rendered = onBooking.map((s) => fillTourTokens(s.text, baseCtx));
     const guideRendered = guideSteps.map((s) => fillTourTokens(s.text, baseCtx));
 
     let texts = { sent: 0, total: rendered.length, guide: false };
