@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { getTourSequence } from '@/lib/tourSequence';
 
 // GET /api/book/t/<code>
 // Resolves the short tour code (from the SMS link oakhillreserve.land/t/<code>)
@@ -49,7 +50,10 @@ export async function GET(_request, { params }) {
     }
     const fd = data.form_data;
     const slug = fd.property?.slug || 'oak-hill-reserve';
-    const info = PROPERTY_INFO[slug] || PROPERTY_INFO['oak-hill-reserve'];
+    let info = PROPERTY_INFO[slug] || PROPERTY_INFO['oak-hill-reserve'];
+    // Pull the saved gate pin (lat,lng) so "Navigate to the gate" goes to the pin.
+    const seq = await getTourSequence(sb, slug);
+    if (seq.gate_pin) info = { ...info, gate_query: seq.gate_pin };
     return NextResponse.json({
       ok: true,
       booking: { start_at: fd.tour_at, end_at: fd.tour_end_at || null, property: info },

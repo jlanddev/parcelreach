@@ -102,6 +102,12 @@ export default function TourSequenceEditor({ propertyKey: initialKey = '', lockP
                 placeholder="(713) 555-0199" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white w-44" />
               <span className="text-xs text-slate-500">gets the booking text</span>
             </div>
+            <div className="flex items-center gap-2">
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Gate pin</label>
+              <input value={seq.gate_pin || ''} onChange={(e) => setSeq((s) => ({ ...s, gate_pin: e.target.value }))}
+                placeholder="30.251906, -96.129921" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white w-52" />
+              <span className="text-xs text-slate-500">Navigate button goes here</span>
+            </div>
           </div>
 
           <div className="space-y-3">

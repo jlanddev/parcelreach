@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { normalizePropertyKey } from '@/lib/booking';
+import { getTourSequence } from '@/lib/tourSequence';
 
 // GET /api/book/<booking id>
 // Public, read-only details for a single booking, used by the tour card page
@@ -50,7 +51,9 @@ export async function GET(_request, { params }) {
     if (error || !data) return NextResponse.json({ ok: false, error: 'not found' }, { status: 404, headers: cors });
 
     const key = normalizePropertyKey(data.property_key);
-    const info = PROPERTY_INFO[key] || { name: data.property_key, slug: key };
+    let info = PROPERTY_INFO[key] || { name: data.property_key, slug: key };
+    const seq = await getTourSequence(sb, key);
+    if (seq.gate_pin) info = { ...info, gate_query: seq.gate_pin };
     return NextResponse.json({
       ok: true,
       booking: {
