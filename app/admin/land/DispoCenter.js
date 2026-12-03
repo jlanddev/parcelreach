@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
+import TourSequenceEditor from '@/components/TourSequenceEditor';
 
 // Dispo Center: the BUYER side. Buyers are real `leads` rows (source =
 // 'dispo-buyer'), so each one renders with the EXACT same lead card as the
@@ -44,6 +45,7 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
   const [checked, setChecked] = useState({});      // lead id -> true (which flagged buyers to archive)
   const [confirming, setConfirming] = useState(false);
   const [dismissing, setDismissing] = useState(false);
+  const [showSeq, setShowSeq] = useState(false);
 
   const STAGES = (stages && stages.length) ? stages : DEFAULT_STAGES;
   const STAGE_VALUES = STAGES.map((s) => s.value);
@@ -231,6 +233,20 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
           <button onClick={() => setAdding(true)} className="px-3 py-2 text-sm font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white">+ Add Buyer</button>
         </div>
       </div>
+
+      {/* Per-property tour message editor (same editor as the Campaigns tab). */}
+      {activeProp !== '__all__' && activeProp !== '__none__' && (
+        <div className="mb-5">
+          <button onClick={() => setShowSeq((v) => !v)} className="text-sm font-semibold text-blue-300 hover:text-blue-200 border border-blue-500/40 rounded-lg px-3 py-2">
+            {showSeq ? 'Hide tour messages' : 'Edit tour messages for this property'}
+          </button>
+          {showSeq && (
+            <div className="mt-3 bg-slate-900/40 border border-slate-700/60 rounded-2xl p-5">
+              <TourSequenceEditor propertyKey={activeProp} lockProperty />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* NEEDS RESPONSE: buyers who replied and are waiting on us */}
       {needsResponse.length > 0 && (

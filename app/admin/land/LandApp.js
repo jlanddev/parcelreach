@@ -24,6 +24,7 @@ import OmSearchPartnerView from '@/components/OmSearchPartnerView';
 const OM_SEARCH_EMAILS = ['trevor@gowestlands.com', 'larry@landexitsolutions.com', 'daniel@landsisters.com'];
 const isOmSearchEmail = (e) => OM_SEARCH_EMAILS.includes(String(e || '').trim().toLowerCase());
 import CampaignsPanel from '@/components/CampaignsPanel';
+import TourSequenceEditor from '@/components/TourSequenceEditor';
 import { timeAgo, channelLabel } from '@/lib/format';
 import { playDing } from '@/lib/sound';
 import { DIRECTIONS, OFFER_DIRECTIONS, GENERAL_DIRECTIONS, FOLLOWUP_BUCKETS, FOLLOWUP_KEYS, LOST_REASONS, formatOffer, mergeScript, firstTouch, touchForStep } from '@/lib/followups';
@@ -205,7 +206,7 @@ const BUYER_STAGES = [
   { value: 'NEW', label: 'New Inquiry' },
   { value: 'TOUR_BOOKED', label: 'Tour Booked' },
   { value: 'CONFIRMED', label: 'Confirmed' },
-  { value: 'INFO_PACKET_SENT', label: 'Info Packet Sent' },
+  { value: 'TOURED', label: 'Toured' },
   { value: 'OFFER_RECEIVED', label: 'Offer Received' },
   { value: 'WON', label: 'Won' },
   { value: 'FOLLOW_UP', label: 'Follow-Up' },
@@ -1858,7 +1859,7 @@ export default function LandLeadsAdminPage() {
     // Dispo Center buyer stages
     TOUR_BOOKED: { label: 'Tour Booked', color: 'bg-blue-500/20 text-blue-400 border-blue-500/50' },
     CONFIRMED: { label: 'Confirmed', color: 'bg-teal-500/20 text-teal-300 border-teal-500/50' },
-    INFO_PACKET_SENT: { label: 'Info Packet Sent', color: 'bg-amber-500/20 text-amber-300 border-amber-500/50' },
+    TOURED: { label: 'Toured', color: 'bg-amber-500/20 text-amber-300 border-amber-500/50' },
     OFFER_RECEIVED: { label: 'Offer Received', color: 'bg-purple-500/20 text-purple-400 border-purple-500/50' },
     WON: { label: 'Won', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' },
     DISPO_ARCHIVE: { label: 'Dispo Archive', color: 'bg-zinc-500/20 text-zinc-400 border-zinc-500/50' }
@@ -4813,9 +4814,7 @@ export default function LandLeadsAdminPage() {
                       {/* Tags row (interest/status signals) at the top of the card */}
                       <div className="flex items-center gap-1.5 flex-wrap mb-3">
                         <FreshBadge lead={lead} />
-                        {(lead.source === 'dispo-buyer' || lead.form_data?.buyer)
-                          ? <InfoPacketBadge lead={lead} />
-                          : (lead.map_uploaded ? <MappedBadge /> : <NotMappedBadge />)}
+                        {!(lead.source === 'dispo-buyer' || lead.form_data?.buyer) && (lead.map_uploaded ? <MappedBadge /> : <NotMappedBadge />)}
                         <HammerBadge lead={lead} />
                         <TeammateBadge lead={lead} />
                       </div>
@@ -7098,13 +7097,18 @@ export default function LandLeadsAdminPage() {
         {/* PIPELINE BUCKETS, Appointment Set / Offer Made / Agreement Sent / Signed Contract / Closed Deal */}
         {/* FOLLOW-UP CAMPAIGNS (engine built in Phase 2) */}
         {activeTab === 'campaigns' && (
-          <CampaignsPanel leads={allLeads} currentUserId={currentUserId} renderLeadCard={renderLeadCard} scheduledTasks={scheduledTasks} onOpenLead={navigateToLeadCard} onManageReminders={() => setReminderOpen(true)} stages={PIPELINE_STATUSES} stageGroups={[
-            { key: 'ppc-inflow', label: 'PPC Inflow', statuses: ['NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP'] },
-            { key: 'appointment-set', label: 'Mapped & Appointment Set', statuses: ['APPT_SET_FOR_JORDAN'] },
-            { key: 'offer-curated', label: 'Offer Curated', statuses: ['OFFER_CURATED'] },
-            { key: 'offer-made', label: 'Offer Made', statuses: ['OFFER_SENT', 'NEGOTIATING'] },
-            { key: 'nurture', label: 'Nurture', statuses: ['NURTURE'] },
-          ]} />
+          <div className="space-y-6">
+            <div className="bg-slate-900/40 border border-slate-700/60 rounded-2xl p-5">
+              <TourSequenceEditor />
+            </div>
+            <CampaignsPanel leads={allLeads} currentUserId={currentUserId} renderLeadCard={renderLeadCard} scheduledTasks={scheduledTasks} onOpenLead={navigateToLeadCard} onManageReminders={() => setReminderOpen(true)} stages={PIPELINE_STATUSES} stageGroups={[
+              { key: 'ppc-inflow', label: 'PPC Inflow', statuses: ['NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP'] },
+              { key: 'appointment-set', label: 'Mapped & Appointment Set', statuses: ['APPT_SET_FOR_JORDAN'] },
+              { key: 'offer-curated', label: 'Offer Curated', statuses: ['OFFER_CURATED'] },
+              { key: 'offer-made', label: 'Offer Made', statuses: ['OFFER_SENT', 'NEGOTIATING'] },
+              { key: 'nurture', label: 'Nurture', statuses: ['NURTURE'] },
+            ]} />
+          </div>
         )}
 
         {/* MAPPED & APPOINTMENT SET, physician's-office month calendar */}

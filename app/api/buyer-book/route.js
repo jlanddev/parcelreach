@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { reserveSlot, releaseSlot, normalizePropertyKey } from '@/lib/booking';
+import { getTourSequence, stepsForTrigger, fillTourTokens, tourDateParts, buildTourLink } from '@/lib/tourSequence';
 import crypto from 'crypto';
 
 // POST /api/buyer-book
@@ -158,15 +159,19 @@ export async function POST(request) {
     const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(info.gate_query)}`;
 
     const first = (lead.full_name || lead.name || '').trim().split(/\s+/)[0] || 'there';
-    const shortLink = `${info.domain}/t/${code}`; // full https:// so iPhone linkifies it
+    const shortLink = buildTourLink(key, code);
 
-    // Keyword-reply flow. Text 1 (now) carries NO link, so iPhone makes the link
-    // tappable once they reply and carriers don't flag it as spam. The package
-    // link (Text 2) + Boo's welcome (Text 3) are sent by the inbound webhook on
-    // ANY reply. If they never reply, the day-before reminder sends the link.
-    const text1 = `Hey ${first}, it's Anthony with ${info.name}. You're scheduled to tour the land with ${info.agent} on ${when.day} at ${when.time}. We're excited to have you out there!\n\nReply YES to confirm and I'll send your tour package with directions to the gate and everything you'll want to know about the land.`;
+    // Messages come from the editable per-property sequence (tour_sequences),
+    // NOT hardcoded. buyer-book sends the "right after booking" steps; the
+    // package + welcome ("on first reply") are sent by the inbound webhook, and
+    // the before/after-tour reminders by the campaign runner.
+    const seq = await getTourSequence(sb, key);
+    const dp = tourDateParts(startAt);
+    const baseCtx = { first_name: first, tour_date: dp.date, tour_time: dp.time, guide_name: seq.guide_name, tour_link: shortLink };
+    const onBooking = stepsForTrigger(seq, 'on_booking');
+    const rendered = onBooking.map((s) => fillTourTokens(s.text, { ...baseCtx, sender: s.sender }));
 
-    let texts = { confirm: null };
+    let texts = { sent: 0, total: rendered.length };
     if (body.send_texts !== false && lead.phone) {
       const origin = new URL(request.url).origin;
       const send = async (message) => {
@@ -179,14 +184,14 @@ export async function POST(request) {
           return r.ok && (j.ok !== false);
         } catch { return false; }
       };
-      texts.confirm = await send(text1);
+      for (const message of rendered) { if (await send(message)) texts.sent++; }
     }
 
     return NextResponse.json({
       ok: true, leadId, bookingId, locked: !!bookingId,
       start_at: startAt, tour_label: when.label,
       tour_code: code, short_link: shortLink, tour_card_url: tourCardUrl,
-      texts, messages: { text1 },
+      texts, messages: { on_booking: rendered },
     }, { headers: cors });
   } catch (err) {
     console.error('[buyer-book]', err);

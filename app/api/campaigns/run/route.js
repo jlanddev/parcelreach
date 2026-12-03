@@ -3,6 +3,7 @@ import { sendMessage } from '@/lib/projectBlue';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { enrollLead, leadsForRule, PROTECTED_STAGES, campaignAudience, leadAudience } from '@/lib/campaignEnroll';
 import { fillTokens } from '@/lib/messageTokens';
+import { getTourSequence, fillTourTokens, tourDateParts, buildTourLink } from '@/lib/tourSequence';
 
 const DAY = 86400000;
 
@@ -232,37 +233,46 @@ async function run(request) {
     }
   } catch (e) { console.error('[campaign run] reminders failed', e?.message); }
 
-  // ---- Buyer TOUR reminders: the day before a booked tour, remind the buyer.
-  // Property-named (never the seller "Haven Ground" script above), transactional,
-  // sent at most once per tour (form_data.tour_reminded). If they never replied
-  // (so never got the package link), the reminder carries the /t/<code> link now.
-  // Window: tours ~2-26h out. Buyers only; respects opt-out + the send window. ----
+  // ---- Buyer TOUR reminders: before_tour / after_tour steps from each property's
+  // editable sequence (tour_sequences), NOT hardcoded. Each step fires once per
+  // tour (tracked in form_data.tour_reminders_sent), at tour_at -/+ its hours.
+  // Property-named, transactional, buyers only, respects opt-out + send window. ----
   try {
-    const winStart = new Date(Date.now() + 2 * 3600000).toISOString();
-    const winEnd = new Date(Date.now() + 26 * 3600000).toISOString();
+    const nowMs = Date.now();
+    const winStart = new Date(nowMs - 50 * 3600000).toISOString();
+    const winEnd = new Date(nowMs + 50 * 3600000).toISOString();
     const { data: tours } = await supabase.from('leads')
       .select('id, source, full_name, name, phone, sms_opt_out, form_data')
       .eq('source', 'dispo-buyer')
       .gte('form_data->>tour_at', winStart).lte('form_data->>tour_at', winEnd)
-      .limit(50);
+      .limit(80);
     for (const lead of tours || []) {
       const fd = lead.form_data || {};
-      if (!lead.phone || lead.sms_opt_out || fd.tour_reminded === true) continue;
+      if (!lead.phone || lead.sms_opt_out || !fd.tour_at) continue;
       if (perLeadSent.has(lead.id)) continue;
+      const tourMs = new Date(fd.tour_at).getTime();
       const slug = (fd.property && fd.property.slug) || 'oak-hill-reserve';
-      const domain = slug === 'gilbert-ranch' ? 'https://gilbertranchtx.com' : 'https://oakhillreserve.land';
-      const propName = slug === 'gilbert-ranch' ? 'Gilbert Ranch' : 'Oak Hill Reserve';
+      const seq = await getTourSequence(supabase, slug);
+      const sentIds = new Set(Array.isArray(fd.tour_reminders_sent) ? fd.tour_reminders_sent : []);
+      // Each before/after step's scheduled instant.
+      const sched = (seq.steps || [])
+        .filter((s) => s && s.enabled !== false && (s.trigger === 'before_tour' || s.trigger === 'after_tour'))
+        .map((s) => ({ s, at: tourMs + (s.trigger === 'before_tour' ? -1 : 1) * (Number(s.hours) || 0) * 3600000 }))
+        // due now, not yet sent, not a "before" step after the tour, and not >24h stale
+        .filter((x) => !sentIds.has(x.s.id) && nowMs >= x.at && nowMs - x.at < 24 * 3600000
+          && (x.s.trigger !== 'before_tour' || nowMs < tourMs));
+      if (!sched.length) continue;
+      sched.sort((a, b) => a.at - b.at);
+      const pick = sched[0]; // one per lead per run; the next fires next tick
       const first = String(lead.full_name || lead.name || '').trim().split(/\s+/)[0] || 'there';
-      const label = fd.tour_label || (new Date(fd.tour_at).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' CT');
-      const msg = (fd.tour_pending_info === true && fd.tour_code)
-        ? `Hi ${first}, reminder: your ${propName} tour is ${label}. Here's your tour package with directions to the gate and everything about the land:\n${domain}/t/${fd.tour_code}\n\nSee you there!`
-        : `Hi ${first}, reminder: your ${propName} tour is ${label}. Reply here if anything comes up. See you there!`;
-      if (remindersDry || !canSendNow()) { preview.push({ lead_id: lead.id, name: lead.full_name || lead.name || 'Lead', phone: lead.phone, message: `[TOUR REMINDER] ${msg}` }); continue; }
+      const dp = tourDateParts(fd.tour_at);
+      const msg = fillTourTokens(pick.s.text, { first_name: first, tour_date: dp.date, tour_time: dp.time, guide_name: seq.guide_name, tour_link: buildTourLink(slug, fd.tour_code), sender: pick.s.sender });
+      if (remindersDry || !canSendNow()) { preview.push({ lead_id: lead.id, name: lead.full_name || lead.name || 'Lead', phone: lead.phone, message: `[TOUR ${pick.s.trigger}] ${msg}` }); continue; }
       perLeadSent.add(lead.id);
       await sendMessage({ to: lead.phone, message: msg });
       const ri = new Date().toISOString();
       await supabase.from('activities').insert({ lead_id: lead.id, activity_type: 'TEXT', direction: 'OUTBOUND', outcome: 'SENT', message_content: msg, created_at: ri, read_at: ri }).then(() => {}, () => {});
-      await supabase.from('leads').update({ form_data: { ...fd, tour_reminded: true, tour_reminded_at: ri } }).eq('id', lead.id).then(() => {}, () => {});
+      await supabase.from('leads').update({ form_data: { ...fd, tour_reminders_sent: [...sentIds, pick.s.id] } }).eq('id', lead.id).then(() => {}, () => {});
       reminded++;
     }
   } catch (e) { console.error('[campaign run] tour reminders failed', e?.message); }

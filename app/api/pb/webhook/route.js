@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin, findLeadByPhone } from '@/lib/supabaseAdmin';
 import { last10 } from '@/lib/projectBlue';
 import { autoCadenceOnOutboundText } from '@/lib/cadence';
+import { getTourSequence, stepsForTrigger, fillTourTokens, tourDateParts, buildTourLink } from '@/lib/tourSequence';
 
 /**
  * Project Blue inbound message webhook.
@@ -132,17 +133,19 @@ export async function POST(request) {
             const fd2 = target.form_data || {};
             const code = fd2.tour_code;
             const propSlug = (fd2.property && fd2.property.slug) || 'oak-hill-reserve';
-            const domain = propSlug === 'gilbert-ranch' ? 'https://gilbertranchtx.com' : 'https://oakhillreserve.land';
-            const propName = propSlug === 'gilbert-ranch' ? 'Gilbert Ranch' : 'Oak Hill Reserve';
-            const day = fd2.tour_at ? new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'America/Chicago' }).format(new Date(fd2.tour_at)) : 'soon';
             const first = String(target.full_name || target.name || '').trim().split(/\s+/)[0] || 'there';
+            // Messages come from the editable per-property sequence, not hardcoded.
+            const seq = await getTourSequence(supabase, propSlug);
+            const dp = fd2.tour_at ? tourDateParts(fd2.tour_at) : { date: 'soon', time: '' };
+            const ctx = { first_name: first, tour_date: dp.date, tour_time: dp.time, guide_name: seq.guide_name, tour_link: buildTourLink(propSlug, code) };
             const origin = new URL(request.url).origin;
             const send = (msg) => fetch(`${origin}/api/pb/send-sms`, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ to: contactPhone, message: msg, leadId: target.id }),
             }).then(() => true, () => false);
-            await send(`Here's your tour package:\n${domain}/t/${code}\n\nHave a great time out there, and see you ${day}!`);
-            await send(`Hi ${first}, it's Boo with ${propName}. Looking forward to meeting you at your tour. If you have any questions before then, just reply here.`);
+            for (const s of stepsForTrigger(seq, 'on_reply')) {
+              await send(fillTourTokens(s.text, { ...ctx, sender: s.sender }));
+            }
             // Their reply confirms the tour: advance Tour Booked -> Confirmed, and
             // disarm so a later reply doesn't re-send the package.
             await supabase.from('leads').update({ pipeline_status: 'CONFIRMED', status: 'confirmed' }).in('id', dupIds).then(() => {}, () => {});
