@@ -56,6 +56,14 @@ function fmt(startAt, kind) {
   return { day, time, label: `${day} at ${time} CT` };
 }
 
+// Short, unambiguous code for the /t/<code> tour link (no 0/1/o/l/i).
+function shortCode(n = 4) {
+  const a = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let s = '';
+  for (let i = 0; i < n; i++) s += a[Math.floor(Math.random() * a.length)];
+  return s;
+}
+
 async function sendScheduleCapi({ email, phone, fbc, fbp, ip, ua, scheduleEventId, sourceUrl, propertyName, propertyId, testEventCode }) {
   const token = process.env.HAVEN_PROPERTIES_CAPI_TOKEN;
   if (!token || !scheduleEventId) return [];
@@ -127,10 +135,14 @@ export async function POST(request) {
     });
 
     // Stamp the appointment onto the lead: Dispo "Tour Booked" with date + time.
+    // tour_code backs the short /t/<code> link; tour_pending_info arms the reply
+    // trigger that sends the package link on their first reply.
+    const code = (fd.tour_code && fd.tour_pending_info !== false) ? fd.tour_code : shortCode();
     const newFd = {
       ...fd,
       tour_at: startAt, tour_end_at: endAt, tour_label: when.label, tour_tz: 'America/Chicago',
       booking_id: bookingId,
+      tour_code: code, tour_pending_info: true,
       fb_events: [...(Array.isArray(fd.fb_events) ? fd.fb_events : []), ...fbSent],
     };
     await sb.from('leads').update({
@@ -146,13 +158,15 @@ export async function POST(request) {
     const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(info.gate_query)}`;
 
     const first = (lead.full_name || lead.name || '').trim().split(/\s+/)[0] || 'there';
+    const shortLink = `${info.domain.replace(/^https?:\/\//, '')}/t/${code}`;
 
-    // Welcome + confirmation texts via Project Blue (NOT the drip engine), under
-    // the property name, never "Haven Ground". Logged on the lead timeline.
-    const welcome = `Hi ${first}, it's ${info.agent} with ${info.name}. Looking forward to meeting you at your tour. If you have any questions before then, just reply here.`;
-    const confirmation = `You're booked for ${when.day} at ${when.time} at ${info.name}. Your tour details and what to bring: ${tourCardUrl} . Navigate to the gate: ${mapsUrl} . Reply YES to confirm.`;
+    // Keyword-reply flow. Text 1 (now) carries NO link, so iPhone makes the link
+    // tappable once they reply and carriers don't flag it as spam. The package
+    // link (Text 2) + Boo's welcome (Text 3) are sent by the inbound webhook on
+    // ANY reply. If they never reply, the day-before reminder sends the link.
+    const text1 = `Hey ${first}, it's Anthony with ${info.name}. You're scheduled to tour the land with ${info.agent} on ${when.day} at ${when.time}. We're excited to have you out there!\n\nReply YES to confirm and I'll send your tour package with directions to the gate and everything you'll want to know about the land.`;
 
-    let texts = { welcome: null, confirmation: null };
+    let texts = { confirm: null };
     if (body.send_texts !== false && lead.phone) {
       const origin = new URL(request.url).origin;
       const send = async (message) => {
@@ -165,14 +179,14 @@ export async function POST(request) {
           return r.ok && (j.ok !== false);
         } catch { return false; }
       };
-      texts.welcome = await send(welcome);
-      texts.confirmation = await send(confirmation);
+      texts.confirm = await send(text1);
     }
 
     return NextResponse.json({
       ok: true, leadId, bookingId, locked: !!bookingId,
-      start_at: startAt, tour_label: when.label, tour_card_url: tourCardUrl, maps_url: mapsUrl,
-      texts, messages: { welcome, confirmation },
+      start_at: startAt, tour_label: when.label,
+      tour_code: code, short_link: shortLink, tour_card_url: tourCardUrl,
+      texts, messages: { text1 },
     }, { headers: cors });
   } catch (err) {
     console.error('[buyer-book]', err);

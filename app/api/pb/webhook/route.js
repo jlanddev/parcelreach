@@ -119,6 +119,41 @@ export async function POST(request) {
       } else if (START_WORDS.includes(text)) {
         await supabase.from('leads').update({ sms_opt_out: false }).eq('id', lead.id).then(() => {}, () => {});
       }
+
+      // Tour-package reply flow: ANY non-STOP reply sends the short package link
+      // (Text 2) + Boo's welcome (Text 3), then disarms the trigger. The link is
+      // tappable now that they've replied, and it stayed out of the first text so
+      // carriers don't flag it. One short link, on its own line, nothing after.
+      if (!STOP_WORDS.includes(text)) {
+        try {
+          const { data: cards } = await supabase.from('leads').select('id, full_name, name, form_data').in('id', dupIds);
+          const target = (cards || []).find((l) => l.form_data && l.form_data.tour_pending_info === true);
+          if (target) {
+            const fd2 = target.form_data || {};
+            const code = fd2.tour_code;
+            const propSlug = (fd2.property && fd2.property.slug) || 'oak-hill-reserve';
+            const domain = propSlug === 'gilbert-ranch' ? 'gilbertranchtx.com' : 'oakhillreserve.land';
+            const propName = propSlug === 'gilbert-ranch' ? 'Gilbert Ranch' : 'Oak Hill Reserve';
+            const day = fd2.tour_at ? new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'America/Chicago' }).format(new Date(fd2.tour_at)) : 'soon';
+            const first = String(target.full_name || target.name || '').trim().split(/\s+/)[0] || 'there';
+            const origin = new URL(request.url).origin;
+            const send = (msg) => fetch(`${origin}/api/pb/send-sms`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ to: contactPhone, message: msg, leadId: target.id }),
+            }).then(() => true, () => false);
+            await send(`Here's your tour package:\n${domain}/t/${code}\n\nHave a great time out there, and see you ${day}!`);
+            await send(`Hi ${first}, it's Boo with ${propName}. Looking forward to meeting you at your tour. If you have any questions before then, just reply here.`);
+            // Their reply confirms the tour: advance Tour Booked -> Confirmed, and
+            // disarm so a later reply doesn't re-send the package.
+            await supabase.from('leads').update({ pipeline_status: 'CONFIRMED', status: 'confirmed' }).in('id', dupIds).then(() => {}, () => {});
+            for (const l of cards) {
+              if (l.form_data && l.form_data.tour_pending_info === true) {
+                await supabase.from('leads').update({ form_data: { ...l.form_data, tour_pending_info: false, tour_info_sent_at: new Date().toISOString() } }).eq('id', l.id).then(() => {}, () => {});
+              }
+            }
+          }
+        } catch (e) { console.error('[PB webhook] tour package send failed', e); }
+      }
       // First inbound reply is a real connection, so a NEW lead becomes
       // In Contact (set both status fields so it shows everywhere).
       const cur = (lead.pipeline_status || lead.status || '').toUpperCase();
