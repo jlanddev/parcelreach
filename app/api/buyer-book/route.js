@@ -159,6 +159,17 @@ export async function POST(request) {
       last_activity_at: new Date().toISOString(), form_data: newFd,
     }).eq('id', leadId);
 
+    // On a reschedule, release the PREVIOUS booking so the old time slot frees up
+    // (otherwise every reschedule leaves the old slot held). Also sweep any other
+    // still-booked rows for this lead except the new one.
+    if (isReschedule) {
+      if (fd.booking_id && fd.booking_id !== bookingId) await releaseSlot(sb, fd.booking_id);
+      try {
+        const q = sb.from('bookings').update({ status: 'cancelled' }).eq('lead_id', leadId).eq('status', 'booked');
+        if (bookingId) await q.neq('id', bookingId); else await q;
+      } catch { /* no table/row */ }
+    }
+
     // Tour card link: a real booking id when the table exists, otherwise carry
     // the time on the URL so the card still shows the right date/time.
     const tourCardUrl = bookingId
