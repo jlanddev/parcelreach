@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
+import AgentsManager from '@/components/AgentsManager';
 
 // Per-property "Tour Booked" message sequence editor. Lives in the Campaigns tab
 // and on each property's Dispo tab. Loads/saves via /api/tour-sequence; the send
@@ -24,7 +25,12 @@ export default function TourSequenceEditor({ propertyKey: initialKey = '', lockP
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState('');
+  const [agents, setAgents] = useState([]);
+  const [manageOpen, setManageOpen] = useState(false);
   const textRefs = useRef({});
+
+  const loadAgents = () => { fetch('/api/agents').then((r) => r.json()).then((j) => { if (j.ok) setAgents(j.agents || []); }).catch(() => {}); };
+  useEffect(loadAgents, []);
 
   useEffect(() => {
     if (lockProperty) return;
@@ -97,15 +103,13 @@ export default function TourSequenceEditor({ propertyKey: initialKey = '', lockP
                 placeholder="Anthony" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white w-36" />
             </div>
             <div className="flex items-center gap-2">
-              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Guide name</label>
-              <input value={seq.guide_name || ''} onChange={(e) => setSeq((s) => ({ ...s, guide_name: e.target.value }))}
-                placeholder="e.g. Boo" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white w-36" />
-            </div>
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Guide phone</label>
-              <input value={seq.guide_phone || ''} onChange={(e) => setSeq((s) => ({ ...s, guide_phone: e.target.value }))}
-                placeholder="(713) 555-0199" className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white w-44" />
-              <span className="text-xs text-slate-500">gets the booking text</span>
+              <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Sales agent</label>
+              <select value={seq.agent_id || ''} onChange={(e) => setSeq((s) => ({ ...s, agent_id: e.target.value || null }))}
+                className="bg-slate-800 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white">
+                <option value="">— none —</option>
+                {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+              <button type="button" onClick={() => setManageOpen(true)} className="text-xs text-blue-300 hover:text-blue-200 underline">Manage agents</button>
             </div>
             <div className="flex items-center gap-2">
               <label className="text-xs font-semibold uppercase tracking-wide text-slate-400">Gate pin</label>
@@ -114,6 +118,9 @@ export default function TourSequenceEditor({ propertyKey: initialKey = '', lockP
               <span className="text-xs text-slate-500">Navigate button goes here</span>
             </div>
           </div>
+          {(() => { const a = agents.find((x) => x.id === seq.agent_id); return a ? (
+            <div className="mb-4 -mt-1 text-xs text-slate-400">Booking texts go to <span className="text-slate-200 font-semibold">{a.name}</span> at {a.phone || '(no cell set)'}</div>
+          ) : null; })()}
 
           <div className="space-y-3">
             {(seq.steps || []).map((step, i) => (
@@ -176,6 +183,7 @@ export default function TourSequenceEditor({ propertyKey: initialKey = '', lockP
           </p>
         </>
       )}
+      {manageOpen && <AgentsManager onClose={() => setManageOpen(false)} onChange={loadAgents} />}
     </div>
   );
 }

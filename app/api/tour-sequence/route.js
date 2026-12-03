@@ -45,6 +45,7 @@ export async function POST(request) {
       property_key: key,
       property_name: String(body.property_name || '').slice(0, 120),
       sender_name: String(body.sender_name || 'Anthony').slice(0, 120),
+      agent_id: body.agent_id || null,
       guide_name: String(body.guide_name || '').slice(0, 120),
       guide_phone: String(body.guide_phone || '').slice(0, 40),
       gate_pin: String(body.gate_pin || '').slice(0, 120),

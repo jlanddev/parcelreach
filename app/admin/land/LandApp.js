@@ -4748,6 +4748,14 @@ export default function LandLeadsAdminPage() {
 
   // Rich lead card shared by PPC Inflow and every pipeline-bucket tab.
   const [tourBookerLead, setTourBookerLead] = useState(null);
+  const [agentsByProp, setAgentsByProp] = useState({});
+  useEffect(() => {
+    fetch('/api/agents').then((r) => r.json()).then((j) => {
+      if (!j.ok) return;
+      const m = {}; (j.agents || []).forEach((a) => (a.properties || []).forEach((p) => { m[p.key] = a; }));
+      setAgentsByProp(m);
+    }).catch(() => {});
+  }, []);
   const cancelTour = async (lead) => {
     if (!lead) return;
     try {
@@ -4830,6 +4838,11 @@ export default function LandLeadsAdminPage() {
                         <HammerBadge lead={lead} />
                         <TeammateBadge lead={lead} />
                       </div>
+
+                      {(lead.source === 'dispo-buyer' || lead.form_data?.buyer) && (() => {
+                        const ag = agentsByProp[lead.form_data?.property?.slug];
+                        return ag ? <div className="text-xs text-slate-400 mb-2">{ag.title || 'Sales agent'}: <span className="text-slate-200 font-semibold">{ag.name}</span></div> : null;
+                      })()}
 
                       {/* TOUR APPOINTMENT: buyers who booked a tour show the date/time
                           and whether they've confirmed (replied YES). */}
@@ -4978,8 +4991,10 @@ export default function LandLeadsAdminPage() {
                                     </div>
                                   )}
                                 </div>
-                                {/* Push to partners, right from the card (same flow as the Partners tab) */}
-                                <MondayPushButton lead={lead} onToast={(m, t) => showToast(m, t)} compact />
+                                {/* Push to partners, right from the card (sellers only; buyers never go to partners) */}
+                                {!(lead.source === 'dispo-buyer' || lead.form_data?.buyer) && (
+                                  <MondayPushButton lead={lead} onToast={(m, t) => showToast(m, t)} compact />
+                                )}
                             </div>
                             {last?.message_content && (
                               <div className={`text-xs mt-1 truncate ${unread ? 'text-slate-100 font-medium' : 'text-slate-400'}`}>
