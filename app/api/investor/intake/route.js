@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { reserveSlot, releaseSlot } from '@/lib/booking';
 import crypto from 'crypto';
+
+const GOWEST_BOOKING_KEY = 'go-west';
 
 const GOWEST_PIXEL = '2057317551651711';
 
@@ -75,6 +78,12 @@ export async function OPTIONS(request) {
   return new NextResponse(null, { status: 204, headers: corsHeaders(request.headers.get('origin')) });
 }
 
+// Attach a just-created lead to the slot that was reserved before it existed.
+async function linkBookingLead(sb, bookingId, leadId) {
+  if (!bookingId || !leadId) return;
+  try { await sb.from('bookings').update({ lead_id: leadId }).eq('id', bookingId); } catch { /* best-effort */ }
+}
+
 export async function POST(request) {
   const cors = corsHeaders(request.headers.get('origin'));
   try {
@@ -137,6 +146,27 @@ export async function POST(request) {
     // If they scheduled a time, the lead goes straight to the Appt Set stage.
     const scheduled = !!apptAt;
 
+    // DOUBLE-BOOK GUARD: before anything else, atomically reserve the chosen
+    // slot. If someone grabbed it a moment ago, stop here and tell the form to
+    // have them pick another time. No lead is created and no CAPI fires, so a
+    // resubmit with a new slot is clean. Degrades safe: if the bookings table
+    // isn't there yet, reserveSlot returns { unlocked:true } and we proceed.
+    let bookingId = null;
+    if (scheduled) {
+      const res = await reserveSlot(sb, {
+        propertyKey: GOWEST_BOOKING_KEY,
+        startAt: apptAt,
+        createdBy: 'investor-intake',
+      });
+      if (!res.ok && res.taken) {
+        return NextResponse.json(
+          { ok: false, taken: true, error: 'That time was just taken, please pick another.' },
+          { status: 409, headers: cors },
+        );
+      }
+      if (res.ok && res.bookingId) bookingId = res.bookingId; // null when unlocked/degraded
+    }
+
     // Args for the Conversions API send (same event_id as the browser pixel).
     const capiArgs = {
       email, phone,
@@ -176,6 +206,7 @@ export async function POST(request) {
         appointment_at: apptAt,
         appointment_label: apptLabel,
         appointment_tz: apptTz,
+        booking_id: bookingId,
         source_label: sourceLabel,
         tracking,
         fb_events: fbSent,
@@ -190,17 +221,23 @@ export async function POST(request) {
         source: 'go-west-lands', status: 'new',
         form_data: {
           origin: 'go_west_lands', investor: true, application, has_50k: has50k, why,
-          appointment_at: apptAt, appointment_label: apptLabel, appointment_tz: apptTz, source_label: sourceLabel, tracking, fb_events: fbSent,
+          appointment_at: apptAt, appointment_label: apptLabel, appointment_tz: apptTz, booking_id: bookingId, source_label: sourceLabel, tracking, fb_events: fbSent,
         },
       }]).select().single();
-      if (err2) return NextResponse.json({ ok: false, error: err2.message }, { status: 500, headers: cors });
+      if (err2) {
+        await releaseSlot(sb, bookingId); // don't hold a slot for a lead that failed to save
+        return NextResponse.json({ ok: false, error: err2.message }, { status: 500, headers: cors });
+      }
+      await linkBookingLead(sb, bookingId, lead2.id);
       return NextResponse.json({ ok: true, leadId: lead2.id, scheduled }, { headers: cors });
     }
 
-    // No scheduled_tasks meeting is created: investor calls must NOT land on
-    // Jordan's calendar or the seller Mapped & Appointment Set tab. The booked
-    // time lives on the investor lead (form_data.appointment_*) and will drive
-    // Trevor's notification/calendar invite in a later phase.
+    // Tie the reserved slot to the lead it belongs to (it was reserved before the
+    // lead existed). No scheduled_tasks meeting is created: investor calls must
+    // NOT land on Jordan's calendar or the seller Appt Set tab. The booked time
+    // lives on the investor lead (form_data.appointment_*) + the bookings row,
+    // and will drive Trevor's notification/calendar invite in a later phase.
+    await linkBookingLead(sb, bookingId, lead.id);
 
     return NextResponse.json({ ok: true, leadId: lead.id, scheduled }, { headers: cors });
   } catch (err) {
