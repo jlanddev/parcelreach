@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import TourSequenceEditor from '@/components/TourSequenceEditor';
+import AgentsManager from '@/components/AgentsManager';
 
 // Dispo Center: the BUYER side. Buyers are real `leads` rows (source =
 // 'dispo-buyer'), so each one renders with the EXACT same lead card as the
@@ -46,6 +47,7 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
   const [confirming, setConfirming] = useState(false);
   const [dismissing, setDismissing] = useState(false);
   const [showSeq, setShowSeq] = useState(false);
+  const [agentsOpen, setAgentsOpen] = useState(false);
 
   const STAGES = (stages && stages.length) ? stages : DEFAULT_STAGES;
   const STAGE_VALUES = STAGES.map((s) => s.value);
@@ -230,9 +232,11 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
           {activeProp !== '__all__' && activeProp !== '__none__' && (
             <button onClick={() => setTexting(true)} className="px-3 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white">Text these buyers</button>
           )}
+          <button onClick={() => setAgentsOpen(true)} className="px-3 py-2 text-sm font-semibold rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200">Agents</button>
           <button onClick={() => setAdding(true)} className="px-3 py-2 text-sm font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white">+ Add Buyer</button>
         </div>
       </div>
+      {agentsOpen && <AgentsManager onClose={() => setAgentsOpen(false)} />}
 
       {/* Per-property tour message editor (same editor as the Campaigns tab). */}
       {activeProp !== '__all__' && activeProp !== '__none__' && (
