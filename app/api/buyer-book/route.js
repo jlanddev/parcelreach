@@ -102,6 +102,11 @@ export async function POST(request) {
     const key = normalizePropertyKey(body.property || 'oak-hill-reserve');
     const startAt = body.start_at;
     if (!leadId || !startAt) return NextResponse.json({ ok: false, error: 'leadId and start_at required' }, { status: 400, headers: cors });
+    // Reject nonsense dates (e.g. a mistyped 5-digit year) before any Intl call.
+    const tms = new Date(startAt).getTime();
+    if (!Number.isFinite(tms) || tms < Date.now() - 86400000 || tms > Date.now() + 730 * 86400000) {
+      return NextResponse.json({ ok: false, error: 'That is not a valid tour time.' }, { status: 400, headers: cors });
+    }
     const info = PROP[key] || PROP['oak-hill-reserve'];
 
     const sb = supabaseAdmin();

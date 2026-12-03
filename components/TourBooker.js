@@ -43,13 +43,22 @@ export default function TourBooker({ lead, onClose, onBooked }) {
   };
   useEffect(() => { if (lead) loadSlots(); }, [lead?.id]); // eslint-disable-line
 
+  const todayStr = new Date().toLocaleDateString('en-CA');
+  const maxD = new Date(); maxD.setFullYear(maxD.getFullYear() + 1);
+  const maxStr = maxD.toLocaleDateString('en-CA');
+
   const applyCustom = (dateStr, timeStr) => {
+    setStatus('');
     if (!dateStr || !timeStr) { setSelSlot(null); return; }
     const [y, mo, d] = dateStr.split('-').map(Number);
     const [h, mi] = timeStr.split(':').map(Number);
-    const iso = centralWallToUTC(y, mo, d, h, mi).toISOString();
-    const f = fmtCentral(iso);
-    setSelSlot({ iso, timeLabel: f.time, dayLabel: f.day, custom: true });
+    const yr = new Date().getFullYear();
+    // Guard a mistyped year (e.g. a 5-digit "20207") or a past date.
+    if (!(y >= yr && y <= yr + 1) || !mo || !d) { setSelSlot(null); setStatus('Enter a date within the next year.'); return; }
+    const dt = centralWallToUTC(y, mo, d, h, mi);
+    if (isNaN(dt.getTime()) || dt.getTime() < Date.now()) { setSelSlot(null); setStatus('Pick a future date and time.'); return; }
+    const f = fmtCentral(dt.toISOString());
+    setSelSlot({ iso: dt.toISOString(), timeLabel: f.time, dayLabel: f.day, custom: true });
   };
 
   const confirm = async () => {
@@ -114,7 +123,7 @@ export default function TourBooker({ lead, onClose, onBooked }) {
             </button>
             {customMode && (
               <div className="flex items-center gap-2 mb-4 flex-wrap">
-                <input type="date" value={customDate} onChange={(e) => { setCustomDate(e.target.value); applyCustom(e.target.value, customTime); }} className="bg-slate-900 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white" />
+                <input type="date" min={todayStr} max={maxStr} value={customDate} onChange={(e) => { setCustomDate(e.target.value); applyCustom(e.target.value, customTime); }} className="bg-slate-900 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white" />
                 <input type="time" value={customTime} onChange={(e) => { setCustomTime(e.target.value); applyCustom(customDate, e.target.value); }} className="bg-slate-900 border border-slate-600 rounded-lg px-3 py-1.5 text-sm text-white" />
                 <span className="text-xs text-slate-500">Central</span>
               </div>
