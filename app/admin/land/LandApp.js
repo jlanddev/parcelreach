@@ -4759,6 +4759,7 @@ export default function LandLeadsAdminPage() {
   // Unread partner replies per lead (for the red dot on the Partners button). The
   // 30-min cron syncs new Monday comments; this just reads the stored counts.
   const [partnerUnread, setPartnerUnread] = useState({});
+  const [tourSeqOpen, setTourSeqOpen] = useState(false); // tour-message editor collapsed by default
   useEffect(() => {
     const load = () => fetch('/api/monday/unread').then((r) => r.json()).then((j) => { if (j.ok) setPartnerUnread(j.counts || {}); }).catch(() => {});
     load();
@@ -7147,9 +7148,6 @@ export default function LandLeadsAdminPage() {
         {/* FOLLOW-UP CAMPAIGNS (engine built in Phase 2) */}
         {activeTab === 'campaigns' && (
           <div className="space-y-6">
-            <div className="bg-slate-900/40 border border-slate-700/60 rounded-2xl p-5">
-              <TourSequenceEditor />
-            </div>
             <CampaignsPanel leads={allLeads} currentUserId={currentUserId} renderLeadCard={renderLeadCard} scheduledTasks={scheduledTasks} onOpenLead={navigateToLeadCard} onManageReminders={() => setReminderOpen(true)} stages={PIPELINE_STATUSES} stageGroups={[
               { key: 'ppc-inflow', label: 'PPC Inflow', statuses: ['NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP'] },
               { key: 'appointment-set', label: 'Mapped & Appointment Set', statuses: ['APPT_SET_FOR_JORDAN'] },
@@ -7157,6 +7155,17 @@ export default function LandLeadsAdminPage() {
               { key: 'offer-made', label: 'Offer Made', statuses: ['OFFER_SENT', 'NEGOTIATING'] },
               { key: 'nurture', label: 'Nurture', statuses: ['NURTURE'] },
             ]} />
+            {/* Tour message sequences — its own collapsed square, not open at the top. */}
+            <div className="bg-slate-900/40 border border-slate-700/60 rounded-2xl overflow-hidden">
+              <button type="button" onClick={() => setTourSeqOpen((v) => !v)} className="w-full flex items-center justify-between gap-3 px-5 py-4 hover:bg-slate-800/40 text-left">
+                <div>
+                  <div className="text-base font-bold text-white">Tour Booked messages</div>
+                  <div className="text-xs text-slate-400">The texts buyers get after they book a tour (Oak Hill, Gilbert). Edit per property.</div>
+                </div>
+                <svg className={`w-5 h-5 text-slate-400 transition-transform flex-shrink-0 ${tourSeqOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+              </button>
+              {tourSeqOpen && <div className="px-5 pb-5 border-t border-slate-700/60 pt-4"><TourSequenceEditor /></div>}
+            </div>
           </div>
         )}
 
