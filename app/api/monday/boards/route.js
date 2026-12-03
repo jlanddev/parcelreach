@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
-import { listPartnerBoards } from '@/lib/monday';
+import { listPartnerBoards, getBoardMentions } from '@/lib/monday';
 
-// Partner boards to offer as push targets in the card dropdown.
+// Partner boards to offer as push targets in the card dropdown. Each board also
+// carries its @mentionable people so the thread composer can tag them.
 export async function GET() {
   try {
-    const boards = await listPartnerBoards();
+    const boards = (await listPartnerBoards()).map((b) => ({ ...b, people: getBoardMentions(b.id) }));
     return NextResponse.json({ boards });
   } catch (err) {
     console.error('[monday boards]', err);

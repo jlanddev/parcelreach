@@ -96,14 +96,39 @@ export default function MondayPushButton({ lead, onToast, compact = false, unrea
     } catch { /* leave as-is */ }
     finally { setThreadLoading(false); }
   };
+  // Reply composer (post a comment back to the partner's Monday item, @ people).
+  const [replyText, setReplyText] = useState('');
+  const [replyMentions, setReplyMentions] = useState(() => new Set());
+  const [posting, setPosting] = useState(false);
+  const toggleMention = (uid) => setReplyMentions((s) => { const n = new Set(s); const k = String(uid); n.has(k) ? n.delete(k) : n.add(k); return n; });
+
   // Expand a partner's box and clear that partner's unread dot (mark read).
   const openPartner = async (boardId) => {
     const bid = String(boardId);
     setExpandedBoard((cur) => (cur === bid ? null : bid));
+    setReplyText(''); setReplyMentions(new Set()); // fresh composer per partner
     if (unreadByBoard[bid]) {
       setUnreadByBoard((m) => { const n = { ...m }; delete n[bid]; return n; });
       try { await fetch('/api/monday/thread', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: lead.id, boardId: bid }) }); } catch { /* ignore */ }
     }
+  };
+
+  // Post a comment to a partner's Monday item (optionally @mentioning people).
+  const postComment = async (boardId, boardName) => {
+    if (!replyText.trim() && replyMentions.size === 0) return;
+    setPosting(true);
+    try {
+      const r = await fetch('/api/monday/comment', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leadId: lead.id, boardId, body: replyText.trim(), mentionUserIds: [...replyMentions] }),
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.error || 'Failed');
+      setReplyText(''); setReplyMentions(new Set());
+      onToast && onToast(`Comment posted to ${boardName || 'partner'}${j.mentioned?.length ? ` · @${j.mentioned.join(', @')}` : ''}`, 'success');
+      loadThread(false);
+    } catch (e) { onToast && onToast('Comment failed: ' + (e?.message || e), 'error'); }
+    finally { setPosting(false); }
   };
 
   const toggleBoard = (id) => setSelectedBoards((s) => {
@@ -372,6 +397,36 @@ export default function MondayPushButton({ lead, onToast, compact = false, unrea
                                 })}
                               </div>
                             )}
+                            {/* Reply back to this partner on Monday, @ configured people. */}
+                            <div className="mt-2 pt-2 border-t border-slate-700/60">
+                              {(() => {
+                                const people = (boards.find((bb) => String(bb.id) === bid)?.people) || [];
+                                return people.length > 0 ? (
+                                  <div className="flex flex-wrap items-center gap-1 mb-1.5">
+                                    <span className="text-[10px] text-slate-500">Tag:</span>
+                                    {people.map((pp) => {
+                                      const on = replyMentions.has(String(pp.userId));
+                                      return (
+                                        <button key={pp.userId} type="button" onClick={() => toggleMention(pp.userId)}
+                                          className={`text-[10px] px-1.5 py-0.5 rounded border ${on ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300 hover:border-slate-500'}`}>
+                                          @{pp.name}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                ) : null;
+                              })()}
+                              <div className="flex gap-1.5 items-end">
+                                <textarea value={replyText} onChange={(e) => setReplyText(e.target.value)} rows={2}
+                                  placeholder={`Comment to ${p.board_name}…`}
+                                  className="flex-1 bg-slate-900 border border-slate-600 rounded-lg px-2 py-1.5 text-[12px] text-white resize-y focus:outline-none focus:border-indigo-500/60" />
+                                <button type="button" disabled={posting || (!replyText.trim() && replyMentions.size === 0)}
+                                  onClick={() => postComment(bid, p.board_name)}
+                                  className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold flex-shrink-0">
+                                  {posting ? '…' : 'Send'}
+                                </button>
+                              </div>
+                            </div>
                           </div>
                         )}
                       </div>
