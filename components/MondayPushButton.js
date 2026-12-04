@@ -131,6 +131,33 @@ export default function MondayPushButton({ lead, onToast, compact = false, unrea
     finally { setPosting(false); }
   };
 
+  // Delete a push: remove the item from the partner's Monday board AND clear our
+  // local records, so the board frees up and the rep can push a clean one. Two
+  // clicks (the button arms, then confirms) to avoid an accidental delete.
+  const [confirmDelBoard, setConfirmDelBoard] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const deletePush = async (boardId, boardName) => {
+    const bid = String(boardId);
+    if (confirmDelBoard !== bid) { setConfirmDelBoard(bid); return; }
+    setDeleting(true);
+    try {
+      const r = await fetch('/api/monday/delete', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leadId: lead.id, boardId: bid }),
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.error || 'Failed');
+      // Drop it from local state so the box disappears and the board returns to
+      // the "SEND TO" list for a fresh push.
+      setSent((s) => s.filter((p) => String(p.board_id) !== bid));
+      setThread((t) => t.filter((m) => String(m.board_id) !== bid));
+      setExpandedBoard((cur) => (cur === bid ? null : cur));
+      setConfirmDelBoard(null);
+      onToast && onToast(`Deleted from ${boardName || 'partner'}'s Monday${j.mondayDeleted ? '' : ' (local only; was already gone on Monday)'}. You can push a fresh one now.`, 'success');
+    } catch (e) { onToast && onToast('Delete failed: ' + (e?.message || e), 'error'); }
+    finally { setDeleting(false); }
+  };
+
   const toggleBoard = (id) => setSelectedBoards((s) => {
     const n = new Set(s); const k = String(id);
     n.has(k) ? n.delete(k) : n.add(k);
@@ -443,6 +470,25 @@ export default function MondayPushButton({ lead, onToast, compact = false, unrea
                                   {posting ? '…' : 'Send'}
                                 </button>
                               </div>
+                            </div>
+                            {/* Delete this push: removes the item from the partner's
+                                Monday board and clears it here so you can re-push. */}
+                            <div className="mt-2 pt-2 border-t border-slate-700/60 flex items-center justify-between gap-2">
+                              {confirmDelBoard === bid ? (
+                                <span className="text-[10px] text-rose-300">Remove from {p.board_name}'s Monday and here?</span>
+                              ) : (
+                                <span className="text-[10px] text-slate-500">Pushed to this partner's Monday board.</span>
+                              )}
+                              <span className="flex items-center gap-2 flex-shrink-0">
+                                {confirmDelBoard === bid && (
+                                  <button type="button" onClick={() => setConfirmDelBoard(null)} disabled={deleting}
+                                    className="text-[10px] text-slate-400 hover:text-slate-200 disabled:opacity-50">Cancel</button>
+                                )}
+                                <button type="button" onClick={() => deletePush(bid, p.board_name)} disabled={deleting}
+                                  className={`text-[10px] px-2 py-1 rounded border disabled:opacity-50 ${confirmDelBoard === bid ? 'bg-rose-600 border-rose-400 text-white hover:bg-rose-500' : 'border-rose-500/40 text-rose-300 hover:bg-rose-500/10'}`}>
+                                  {deleting ? 'Deleting…' : confirmDelBoard === bid ? 'Yes, delete' : 'Delete from Monday'}
+                                </button>
+                              </span>
                             </div>
                           </div>
                         )}
