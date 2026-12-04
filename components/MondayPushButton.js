@@ -390,7 +390,24 @@ export default function MondayPushButton({ lead, onToast, compact = false, unrea
                                           {out ? 'You' : (m.creator_name || 'Partner')}
                                           <span className="text-slate-500 font-normal normal-case ml-1.5">{fmtTs(m.created_at)}</span>
                                         </div>
-                                        <p className="text-[11px] text-slate-200 whitespace-pre-wrap break-words">{m.body || '(no text)'}</p>
+                                        {m.tagged ? (
+                                          <div className="flex flex-wrap items-center gap-1 mb-1">
+                                            <span className="text-[9px] text-slate-500 normal-case">Tagged:</span>
+                                            {String(m.tagged).split(',').map((nm) => nm.trim()).filter(Boolean).map((nm, i) => (
+                                              <span key={i} className="text-[9px] px-1 py-px rounded bg-indigo-500/20 border border-indigo-500/30 text-indigo-200">@{nm}</span>
+                                            ))}
+                                          </div>
+                                        ) : null}
+                                        {m.image_url ? (
+                                          <a href={m.image_url} target="_blank" rel="noreferrer" className="block mb-1">
+                                            <img src={m.image_url} alt="Parcel map sent" className="rounded-md border border-indigo-500/30 max-h-40 w-auto" loading="lazy" />
+                                          </a>
+                                        ) : null}
+                                        {m.body ? (
+                                          <p className="text-[11px] text-slate-200 whitespace-pre-wrap break-words">{m.body}</p>
+                                        ) : (!m.image_url ? (
+                                          <p className="text-[11px] text-slate-200 whitespace-pre-wrap break-words">(no text)</p>
+                                        ) : null)}
                                       </div>
                                     </div>
                                   );

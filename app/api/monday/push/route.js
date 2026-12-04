@@ -108,20 +108,43 @@ export async function POST(request) {
     // Append this send to the partner THREAD (append-only history, unlike the
     // upserted partner_pushes row). Best-effort; degrades if table not migrated.
     try {
+      // The actual map image that went to this partner (same public URL we
+      // uploaded to Monday), so the thread bubble shows the real image like
+      // Monday does instead of a "[sent map]" placeholder. Only set it on the
+      // send that actually carried the map (first push; sticky after that).
+      const sentImageUrl = result.mapUploaded ? (lead.map_image_url || null) : null;
+      // Files (PDFs/docs) can't be thumbnailed, so note them in text.
       let outBody = noteSent || '';
       const extras = [];
-      if (result.mapUploaded) extras.push('map');
       if (result.filesUploaded) extras.push(result.filesUploaded + ' file' + (result.filesUploaded > 1 ? 's' : ''));
       if (extras.length) outBody += (outBody ? '\n' : '') + '[sent ' + extras.join(' + ') + ']';
-      await supabase.from('partner_messages').insert({
+      // Fallback for installs that haven't added the image_url column yet: if we
+      // sent a map but have no structured image field, keep the old placeholder.
+      const msgRow = {
         lead_id: leadId,
         board_id: String(boardId),
         board_name: result.board,
         direction: 'out',
         body: outBody || null,
+        image_url: sentImageUrl,
+        tagged: result.tagged || null,
         monday_update_id: result.updateId ? String(result.updateId) : null,
         created_at: pushedAt,
-      });
+      };
+      let ins = await supabase.from('partner_messages').insert(msgRow);
+      if (ins.error && /image_url|tagged|column/i.test(ins.error.message || '')) {
+        // Columns not migrated yet: retry without them, folding map into text.
+        const legacyBody = (outBody ? outBody + (sentImageUrl ? '\n' : '') : '') + (sentImageUrl ? '[sent map]' : '');
+        await supabase.from('partner_messages').insert({
+          lead_id: leadId,
+          board_id: String(boardId),
+          board_name: result.board,
+          direction: 'out',
+          body: legacyBody || null,
+          monday_update_id: result.updateId ? String(result.updateId) : null,
+          created_at: pushedAt,
+        });
+      }
     } catch { /* partner_messages not migrated yet */ }
 
     return NextResponse.json({ ok: true, ...result, partner_pushes, durable: tableOk });
