@@ -34,7 +34,7 @@ const splitDelay = (min) => { min = Number(min) || 0; if (min === 0) return { am
 const toMin = (amount, unit) => { const a = Number(amount) || 0; return unit === 'day' ? a * 1440 : unit === 'hour' ? a * 60 : a; };
 const offsetLabel = (min) => { min = Number(min) || 0; if (min === 0) return 'Right away'; if (min < 60) return `${min} min`; if (min < 1440) { const h = min / 60; return `${Number.isInteger(h) ? h : h.toFixed(1)} hr`; } const d = min / 1440; return `Day ${Number.isInteger(d) ? d : d.toFixed(1)}`; };
 
-export default function CampaignsPanel({ leads = [], currentUserId, renderLeadCard, scheduledTasks = [], onOpenLead, onManageReminders, stages = [], stageGroups = [] }) {
+export default function CampaignsPanel({ leads = [], currentUserId, renderLeadCard, scheduledTasks = [], onOpenLead, onManageReminders, onEditTourMessages, stages = [], stageGroups = [] }) {
   const [campaigns, setCampaigns] = useState(null);
   const [counts, setCounts] = useState({}); // campaignId -> { active, pending }
   const [today, setToday] = useState({ enrolled: 0, sent: 0, replies: 0 }); // across all campaigns, today
@@ -602,6 +602,25 @@ export default function CampaignsPanel({ leads = [], currentUserId, renderLeadCa
         <div className="text-center py-12 text-slate-400 border border-dashed border-slate-700 rounded-xl">No campaigns yet. Create your first drip.</div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Tour Booked messages: a normal campaign card (buyer tour sequence),
+              opens the editor in a modal like Appointment Reminders does. */}
+          {onEditTourMessages && (
+            <div className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 cursor-pointer" onClick={() => onEditTourMessages()}>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-lg font-bold text-white hover:text-rose-200">Tour Booked messages</h3>
+                    <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">Active</span>
+                  </div>
+                  <p className="text-sm text-slate-400 mt-1">The texts a buyer gets after they book a tour.</p>
+                  <p className="text-xs text-slate-500 mt-2">Per-property sequence · Oak Hill, Gilbert</p>
+                </div>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button onClick={() => onEditTourMessages()} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-600/20 text-rose-200 border border-rose-500/40 hover:bg-rose-600/40">Edit messages</button>
+              </div>
+            </div>
+          )}
           {campaigns.map(cp => {
             // The appointment-reminders campaign lives in this list like any other,
             // but it's appointment-driven (not enroll-driven), so it gets tailored controls.
