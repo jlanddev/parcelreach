@@ -2847,6 +2847,17 @@ export default function LandLeadsAdminPage() {
     if (error) throw error;
     setRawLeads(prev => prev.map(l => l.id === leadId ? { ...l, ...patch } : l));
     if (selectedLead && selectedLead.id === leadId) setSelectedLead(prev => ({ ...prev, ...patch }));
+    // Fire the partner auto-send (mapped-lead -> LS + Land Exit) the instant a map
+    // is attached. Fire-and-forget: it no-ops unless the campaign is active and the
+    // lead qualifies, and it's idempotent, so a repeat map-add never double-sends.
+    try {
+      fetch('/api/campaigns/partner-autosend', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ leadId }),
+      }).then(r => r.json()).then(d => {
+        if (d && d.fired > 0) showToast(`Sent to ${(d.boards || []).join(' + ') || 'partners'}`, 'success');
+      }).catch(() => {});
+    } catch { /* never block mapping */ }
   };
 
   // Choose which map is the primary (the one on the badge + default offer map).

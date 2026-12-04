@@ -11,6 +11,18 @@ import { supabase } from '@/lib/supabase';
 const BLANK_STEP = () => ({ delayMin: 0, type: 'text', message: '', label: '' });
 // The appointment-reminders automation is stored as a campaign with this name.
 const REMINDER_CAMPAIGN_NAME = 'Appointment Reminders';
+// Partner auto-send (mapped lead -> partner Monday boards). Stored as a campaign
+// with this marker in its description; config lives in a steps[0] partner_push
+// object { boards:[{id,name}], sources, since }. Rendered with its own card, not
+// the text-step editor. Board ids match lib/monday.js BOARD_MENTIONS.
+const PARTNER_AUTOSEND_MARKER = /\[auto:mapped-partner-push\]/i;
+const isPartnerAutosend = (cp) => PARTNER_AUTOSEND_MARKER.test(String(cp?.description || ''));
+const PARTNER_BOARDS = [
+  { id: '6560911783', name: 'LS' },
+  { id: '6560915772', name: 'Land Exit Solutions' },
+  { id: '6560811435', name: 'PLG' },
+  { id: '6560808945', name: 'WWLC' },
+];
 // Committed/closed stages a bulk drip must NEVER touch, no matter what you pick
 // (a signed/closed/dead deal should never get a generic "still interested?").
 // Everything else, including Offer Curated/Sent and Negotiating, is selectable.
@@ -182,6 +194,29 @@ export default function CampaignsPanel({ leads = [], currentUserId, renderLeadCa
     const { error } = await supabase.from('campaigns').update({ active: !cp.active }).eq('id', cp.id);
     if (error) { say('Could not update', 'error'); load(); }
   };
+  // Partner auto-send: pick which partner boards a mapped lead goes to.
+  const [partnerEdit, setPartnerEdit] = useState(null); // { id, boards:Set }
+  const openPartnerEdit = (cp) => {
+    const step = Array.isArray(cp.steps) ? cp.steps.find(s => s && s.type === 'partner_push') : null;
+    setPartnerEdit({ id: cp.id, boards: new Set((step?.boards || []).map(b => String(b.id))) });
+  };
+  const togglePartnerBoard = (bid) => setPartnerEdit(p => {
+    const n = new Set(p.boards); const k = String(bid); n.has(k) ? n.delete(k) : n.add(k);
+    return { ...p, boards: n };
+  });
+  const savePartnerBoards = async (cp) => {
+    const chosen = PARTNER_BOARDS.filter(b => partnerEdit.boards.has(String(b.id)));
+    if (!chosen.length) { say('Pick at least one partner', 'error'); return; }
+    const steps = Array.isArray(cp.steps) ? [...cp.steps] : [];
+    let idx = steps.findIndex(s => s && s.type === 'partner_push');
+    if (idx < 0) { steps.unshift({ type: 'partner_push', trigger: 'mapped' }); idx = 0; }
+    steps[idx] = { ...steps[idx], boards: chosen.map(b => ({ id: b.id, name: b.name })) };
+    setCampaigns(prev => prev.map(c => c.id === cp.id ? { ...c, steps } : c));
+    const { error } = await supabase.from('campaigns').update({ steps }).eq('id', cp.id);
+    if (error) { say('Save failed: ' + error.message, 'error'); return; }
+    setPartnerEdit(null); say('Partners updated'); load();
+  };
+
   const deleteCampaign = async (cp) => {
     if (!window.confirm(`Delete "${cp.name}"? This removes its enrollments and queued texts.`)) return;
     const { error } = await supabase.from('campaigns').delete().eq('id', cp.id);
@@ -647,6 +682,56 @@ export default function CampaignsPanel({ leads = [], currentUserId, renderLeadCa
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button onClick={() => onManageReminders && onManageReminders()} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-600/20 text-rose-200 border border-rose-500/40 hover:bg-rose-600/40">Edit reminders</button>
+                  </div>
+                </div>
+              );
+            }
+            // Partner auto-send: mapped lead -> partner Monday boards. Its own card
+            // (no enroll/steps/queue); toggle active + pick which partners.
+            if (isPartnerAutosend(cp)) {
+              const step = Array.isArray(cp.steps) ? cp.steps.find(s => s && s.type === 'partner_push') : null;
+              const boardNames = (step?.boards || []).map(b => b.name || b.id);
+              const editingThis = partnerEdit && partnerEdit.id === cp.id;
+              return (
+                <div key={cp.id} className="bg-slate-800/50 border border-slate-700/50 rounded-xl p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-lg font-bold text-white">{cp.name}</h3>
+                        <span className={`text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${cp.active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-600/40 text-slate-400'}`}>{cp.active ? 'Active' : 'Paused'}</span>
+                        <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300">Auto · on map</span>
+                      </div>
+                      {descClean(cp.description) && <p className="text-sm text-slate-400 mt-1">{descClean(cp.description)}</p>}
+                      <p className="text-xs text-slate-500 mt-2">Sends to: <span className="text-slate-300">{boardNames.length ? boardNames.join(' + ') : 'no partners selected'}</span> · map + columns, no note</p>
+                    </div>
+                    <button onClick={() => toggleActive(cp)} className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 flex-shrink-0">{cp.active ? 'Pause' : 'Activate'}</button>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    {!editingThis ? (
+                      <>
+                        <button onClick={() => openPartnerEdit(cp)} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-600/20 text-rose-200 border border-rose-500/40 hover:bg-rose-600/40">Edit partners</button>
+                        <button onClick={() => deleteCampaign(cp)} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-700/40 text-slate-400 hover:text-red-300">Delete</button>
+                      </>
+                    ) : (
+                      <div className="w-full space-y-2">
+                        <p className="text-[11px] text-slate-400">Which partners get a mapped lead:</p>
+                        <div className="flex flex-wrap gap-2">
+                          {PARTNER_BOARDS.map(b => {
+                            const on = partnerEdit.boards.has(String(b.id));
+                            return (
+                              <button key={b.id} type="button" onClick={() => togglePartnerBoard(b.id)}
+                                className={`text-xs px-2.5 py-1.5 rounded-lg border ${on ? 'bg-indigo-600 border-indigo-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-300 hover:border-slate-500'}`}>
+                                {on ? '✓ ' : ''}{b.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex gap-2 pt-1">
+                          <button onClick={() => savePartnerBoards(cp)} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white">Save</button>
+                          <button onClick={() => setPartnerEdit(null)} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200">Cancel</button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               );

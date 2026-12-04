@@ -5,6 +5,7 @@ import { enrollLead, leadsForRule, PROTECTED_STAGES, campaignAudience, leadAudie
 import { fillTokens } from '@/lib/messageTokens';
 import { getTourSequence, fillTourTokens, tourCtx } from '@/lib/tourSequence';
 import { syncRepliesForLead } from '@/lib/partnerThread';
+import { runPartnerAutosend } from '@/lib/partnerAutosend';
 
 const DAY = 86400000;
 
@@ -342,7 +343,20 @@ async function run(request) {
     } catch (e) { console.error('[campaign run] partner reply sync failed', e?.message); }
   }
 
-  return NextResponse.json({ ok: true, live, dryRun, centralHour: chHour, quiet, considered: (due || []).length, wouldSend: preview.length, preview: dryRun ? preview.slice(0, 50) : undefined, sent, reminded, skipped, failed, autoEnrolled, partnerReplies, autoEnrollPreview: enrollDry ? autoPreview.slice(0, 50) : undefined });
+  // ---- Partner auto-send backstop: catch any mapped seller-inflow lead that
+  // the instant client-side fire missed (e.g. a map attached in the Offer modal,
+  // or a dropped request). This is a Monday push, NOT a text, so it is NOT gated
+  // by DRIP_HARD_STOP / CAMPAIGNS_LIVE - it runs on any real (non-dry) tick and
+  // is governed only by the campaign being active. Idempotent + capped. ----
+  let partnerAutosent = 0;
+  if (!previewOnly) {
+    try {
+      const r = await runPartnerAutosend(supabase, 25);
+      partnerAutosent = r.fired || 0;
+    } catch (e) { console.error('[campaign run] partner autosend failed', e?.message); }
+  }
+
+  return NextResponse.json({ ok: true, live, dryRun, centralHour: chHour, quiet, considered: (due || []).length, wouldSend: preview.length, preview: dryRun ? preview.slice(0, 50) : undefined, sent, reminded, skipped, failed, autoEnrolled, partnerReplies, partnerAutosent, autoEnrollPreview: enrollDry ? autoPreview.slice(0, 50) : undefined });
 }
 
 export async function POST(request) { return run(request); }
