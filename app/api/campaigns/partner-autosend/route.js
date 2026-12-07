@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
-import { autosendForLead } from '@/lib/partnerAutosend';
+import { autosendForLead, runPartnerAutosend } from '@/lib/partnerAutosend';
 
 // POST /api/campaigns/partner-autosend  { leadId }
 // Fired the instant a lead is mapped in the CRM. If the "Partner Auto-Send"
@@ -10,9 +10,17 @@ import { autosendForLead } from '@/lib/partnerAutosend';
 // qualify. Idempotent, so the client can fire it freely.
 export async function POST(request) {
   try {
-    const { leadId } = await request.json();
-    if (!leadId) return NextResponse.json({ error: 'Missing leadId' }, { status: 400 });
+    const body = await request.json().catch(() => ({}));
     const sb = supabaseAdmin();
+    // Backstop sweep: catches any lead whose instant send was missed (endpoint
+    // hiccup, etc). Driven by a pg_cron job so it never depends on the Netlify
+    // scheduler. Idempotent, so it only ever sends leads still missing a board.
+    if (body && body.sweep) {
+      const r = await runPartnerAutosend(sb, Number(body.limit) || 25);
+      return NextResponse.json({ ok: true, sweep: true, ...r });
+    }
+    const { leadId } = body || {};
+    if (!leadId) return NextResponse.json({ error: 'Missing leadId' }, { status: 400 });
     const r = await autosendForLead(sb, leadId);
     return NextResponse.json({ ok: true, ...r });
   } catch (err) {
