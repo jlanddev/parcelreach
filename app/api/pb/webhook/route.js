@@ -188,6 +188,49 @@ export async function POST(request) {
         }
       } catch { /* campaigns not migrated yet */ }
 
+      // A seller reply is the hottest signal we get, so it becomes a same-day
+      // task that jumps to the TOP of the Tasks list (it ignores the daily call
+      // pacing cap). The task names the owner it's for. One reply task per lead:
+      // a second reply refreshes the open one instead of stacking a new row.
+      if (!STOP_WORDS.includes(text) && !START_WORDS.includes(text)) {
+        try {
+          const { data: leadMeta } = await supabase
+            .from('leads')
+            .select('source, form_data, current_owner_id, name, full_name')
+            .eq('id', lead.id)
+            .maybeSingle();
+          const isBuyer = (leadMeta?.source === 'dispo-buyer') || (leadMeta?.form_data && leadMeta.form_data.buyer === true);
+          if (!isBuyer) {
+            let assignee = (leadMeta?.current_owner_id) || lead.current_owner_id || null;
+            if (!assignee) {
+              const { data: am } = await supabase.from('users').select('id').eq('role', 'acquisition_manager').limit(1).maybeSingle();
+              assignee = am ? am.id : null;
+            }
+            const leadName = leadMeta?.name || leadMeta?.full_name || lead.name || lead.full_name || 'a seller';
+            const preview = String(message).slice(0, 200);
+            const nowIso2 = new Date().toISOString();
+            const { data: openReply } = await supabase.from('scheduled_tasks')
+              .select('id').in('lead_id', dupIds).eq('status', 'pending').eq('task_type', 'reply')
+              .limit(1).maybeSingle();
+            if (openReply) {
+              await supabase.from('scheduled_tasks')
+                .update({ due_at: nowIso2, description: preview, assigned_to: assignee, updated_at: nowIso2 })
+                .eq('id', openReply.id);
+            } else {
+              const task = {
+                lead_id: lead.id, assigned_to: assignee, created_by: null,
+                task_type: 'reply', source: 'reply', priority: 'urgent',
+                title: `Reply from ${leadName}`, description: preview,
+                due_at: nowIso2, status: 'pending',
+                metadata: { from_phone: lastTen, channel: 'text' },
+              };
+              const { error: tErr } = await supabase.from('scheduled_tasks').insert(task);
+              if (tErr) { const { source: _s, ...noSrc } = task; await supabase.from('scheduled_tasks').insert(noSrc); }
+            }
+          }
+        } catch (e) { console.error('[PB webhook] reply task failed', e); }
+      }
+
       // Notify on an inbound text: the lead's owner (or the acquisition manager
       // if unowned) PLUS all admins, so the admin sees every inbound for oversight.
       try {

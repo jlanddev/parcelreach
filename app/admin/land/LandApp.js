@@ -5563,9 +5563,7 @@ export default function LandLeadsAdminPage() {
                   }
                 } catch {}
               };
-              return null; /* FollowUpsBell hidden for now: not working right */
-              // eslint-disable-next-line no-unreachable
-              return <FollowUpsBell tasks={dueTasks} leadsById={leadsById} onOpenLead={(l) => navigateToLeadCard(l)} onComplete={completeTask} />;
+              return <FollowUpsBell tasks={dueTasks} leadsById={leadsById} usersById={usersById} onOpenLead={(l) => navigateToLeadCard(l)} onComplete={completeTask} />;
             })()}
             {currentUserId && <NotificationBell userId={currentUserId} onOpen={handleOpenNotification} />}
             <button
