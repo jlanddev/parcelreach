@@ -9249,6 +9249,16 @@ export default function LandLeadsAdminPage() {
         {/* MASTERMIND TAB (Go West Lands applications: own pipeline, own calendar) */}
         {activeTab === 'investors' && (() => {
           const all = (investorLeadsData || []);
+          // Who each booked Zoom is with: the assignee of this lead's mastermind
+          // Zoom task (routes to TJ, the closer). Falls back to "TJ" for older
+          // leads booked before the task routing existed.
+          const zoomWithByLead = {};
+          for (const t of (scheduledTasks || [])) {
+            if (t.task_type === 'mastermind_zoom' && t.lead_id && t.assigned_to) {
+              zoomWithByLead[t.lead_id] = (usersById[t.assigned_to] || 'TJ').split(' ')[0];
+            }
+          }
+          const zoomWith = (l) => zoomWithByLead[l.id] || 'TJ';
           // Stage counts for the tab row.
           const countFor = (val) => all.filter((l) => mastermindStage(l) === val).length;
           const stageTabs = [{ value: 'ALL', label: 'All' }, ...MASTERMIND_STAGES];
@@ -9284,10 +9294,10 @@ export default function LandLeadsAdminPage() {
             });
           return (
             <div className="space-y-6">
-              <div className="bg-gradient-to-br from-fuchsia-500/10 to-purple-600/5 border border-fuchsia-500/40 rounded-xl p-6">
+              <div className="bg-gradient-to-br from-green-500/10 to-emerald-600/5 border border-green-500/40 rounded-xl p-6">
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div>
-                    <h2 className="text-2xl font-bold text-fuchsia-300">Mastermind</h2>
+                    <h2 className="text-2xl font-bold text-green-300">Mastermind</h2>
                     <p className="text-slate-400 text-sm mt-1">Go West applications on a Zoom-to-client pipeline. {totalThisMonth} Zoom{totalThisMonth === 1 ? '' : 's'} in {monthLabel}.</p>
                   </div>
                   <span className="text-slate-400 text-sm">{all.length} total</span>
@@ -9325,12 +9335,12 @@ export default function LandLeadsAdminPage() {
                         <button
                           key={ds}
                           onClick={() => setMmSelectedDay(ds)}
-                          className={`relative min-h-[92px] rounded-lg p-1.5 text-left align-top transition border flex flex-col ${isSel ? 'border-fuchsia-500 bg-fuchsia-500/15' : isToday ? 'border-slate-500 bg-slate-700/40' : 'border-slate-700/40 hover:bg-slate-700/40'}`}
+                          className={`relative min-h-[92px] rounded-lg p-1.5 text-left align-top transition border flex flex-col ${isSel ? 'border-green-500 bg-green-500/15' : isToday ? 'border-slate-500 bg-slate-700/40' : 'border-slate-700/40 hover:bg-slate-700/40'}`}
                         >
-                          <span className={`text-xs mb-1 ${isToday ? 'text-fuchsia-300 font-bold' : 'text-slate-400'}`}>{d.getDate()}</span>
+                          <span className={`text-xs mb-1 ${isToday ? 'text-green-300 font-bold' : 'text-slate-400'}`}>{d.getDate()}</span>
                           <div className="flex flex-col gap-0.5 overflow-hidden">
                             {dayAppts.slice(0, 3).map(l => (
-                              <span key={l.id} className="block rounded bg-fuchsia-500/20 border border-fuchsia-500/40 text-fuchsia-200 text-[10px] leading-tight px-1 py-0.5 truncate" title={`${fmtTime(l.form_data.appointment_at)} ${l.name || l.full_name || 'Applicant'} (Mastermind)`}>
+                              <span key={l.id} className="block rounded bg-green-500/20 border border-green-500/40 text-green-200 text-[10px] leading-tight px-1 py-0.5 truncate" title={`${fmtTime(l.form_data.appointment_at)} ${l.name || l.full_name || 'Applicant'} (Mastermind)`}>
                                 <span className="font-semibold">{fmtTime(l.form_data.appointment_at)}</span> {l.name || l.full_name || 'Applicant'}
                               </span>
                             ))}
@@ -9341,7 +9351,7 @@ export default function LandLeadsAdminPage() {
                     })}
                   </div>
                   <div className="mt-3 flex items-center gap-3 text-[11px] text-slate-400">
-                    <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-fuchsia-500/40 border border-fuchsia-500/60"></span> Mastermind Zoom</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-green-500/40 border border-green-500/60"></span> Mastermind Zoom</span>
                     <span className="text-slate-500">Seller property appointments live on the Shared Calendar.</span>
                   </div>
                 </div>
@@ -9355,11 +9365,11 @@ export default function LandLeadsAdminPage() {
                   ) : (
                     <div className="space-y-2">
                       {selAppts.map(l => (
-                        <button key={l.id} onClick={() => openLeadDetails(l)} className="w-full text-left flex items-center gap-3 rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/10 px-3 py-2.5 hover:bg-fuchsia-500/15">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-fuchsia-500/20 text-fuchsia-200 text-sm font-semibold flex-shrink-0">{fmtTime(l.form_data.appointment_at)}</span>
+                        <button key={l.id} onClick={() => openLeadDetails(l)} className="w-full text-left flex items-center gap-3 rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2.5 hover:bg-green-500/15">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-green-500/20 text-green-200 text-sm font-semibold flex-shrink-0">{fmtTime(l.form_data.appointment_at)}</span>
                           <span className="min-w-0">
                             <span className="block text-sm text-white truncate">{l.name || l.full_name || 'Applicant'}</span>
-                            <span className="block text-[11px] text-fuchsia-300/80">Mastermind · {STATUS_CONFIG[mastermindStage(l)]?.label}</span>
+                            <span className="block text-[11px] text-green-300/80">{STATUS_CONFIG[mastermindStage(l)]?.label} with {zoomWith(l)}</span>
                           </span>
                         </button>
                       ))}
@@ -9374,7 +9384,7 @@ export default function LandLeadsAdminPage() {
                   const n = s.value === 'ALL' ? all.length : countFor(s.value);
                   const active = mmStage === s.value;
                   return (
-                    <button key={s.value} onClick={() => setMmStage(s.value)} className={`px-3 py-1.5 rounded-lg text-sm font-medium border ${active ? 'bg-fuchsia-600/30 border-fuchsia-500/50 text-fuchsia-200' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'}`}>
+                    <button key={s.value} onClick={() => setMmStage(s.value)} className={`px-3 py-1.5 rounded-lg text-sm font-medium border ${active ? 'bg-green-600/30 border-green-500/50 text-green-200' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'}`}>
                       {s.label} <span className="text-slate-500">({n})</span>
                     </button>
                   );
