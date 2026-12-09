@@ -4891,8 +4891,10 @@ export default function LandLeadsAdminPage() {
                       <div className="flex items-center gap-1.5 flex-wrap mb-3">
                         <FreshBadge lead={lead} />
                         {!(lead.source === 'dispo-buyer' || lead.form_data?.buyer || investor) && (lead.map_uploaded ? <MappedBadge /> : <NotMappedBadge />)}
-                        <HammerBadge lead={lead} />
-                        <TeammateBadge lead={lead} />
+                        {/* Hammer + teammate toggle are seller-pipeline signals; a
+                            mastermind applicant isn't "worked by Anthony". */}
+                        {!investor && <HammerBadge lead={lead} />}
+                        {!investor && <TeammateBadge lead={lead} />}
                       </div>
 
                       {(lead.source === 'dispo-buyer' || lead.form_data?.buyer) && (() => {
