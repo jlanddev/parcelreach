@@ -213,6 +213,22 @@ const BUYER_STAGES = [
   { value: 'FOLLOW_UP', label: 'Follow-Up' },
   { value: 'DISPO_ARCHIVE', label: 'Dispo Archive' },
 ];
+// Go West / Mastermind applicants run their OWN tiny pipeline (no land stages).
+const isInvestorLead = (lead) => lead?.source === 'go-west-lands' || lead?.form_data?.investor === true;
+const MASTERMIND_STAGES = [
+  { value: 'ZOOM_BOOKED', label: 'Zoom Booked' },
+  { value: 'ZOOM_COMPLETED', label: 'Zoom Completed' },
+  { value: 'MM_OFFER_MADE', label: 'Offer Made' },
+  { value: 'SIGNED_CLIENT', label: 'Signed Client' },
+];
+const MASTERMIND_VALUES = MASTERMIND_STAGES.map((s) => s.value);
+// A mastermind lead whose stored status isn't one of the four stages (a brand-new
+// application still carrying NEW/empty) shows as its first stage, Zoom Booked,
+// without silently rewriting the record.
+const mastermindStage = (lead) => {
+  const s = (lead?.pipeline_status || lead?.status || '').toUpperCase();
+  return MASTERMIND_VALUES.includes(s) ? s : 'ZOOM_BOOKED';
+};
 // A buyer came from a Facebook/Instagram ad if it carries an fb click id or its
 // UTMs/referrer point at Meta. Everything else is a non-Facebook buyer, which is
 // exactly what the Dispo Archive is for.
@@ -1504,6 +1520,11 @@ export default function LandLeadsAdminPage() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [calMonth, setCalMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0,0,0,0); return d; });
   const [calSelectedDay, setCalSelectedDay] = useState(() => new Date().toDateString());
+  // Separate month state for the Mastermind tab's own calendar, so it never
+  // moves the Appointment Set calendar and vice versa.
+  const [mmMonth, setMmMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0,0,0,0); return d; });
+  const [mmSelectedDay, setMmSelectedDay] = useState(() => new Date().toDateString());
+  const [mmStage, setMmStage] = useState('ALL'); // Mastermind board stage filter
   // Reset the render cap whenever the tab or filters change, so each view starts
   // light and only grows when you ask for more.
   useEffect(() => { setCardLimit(60); }, [activeTab, ppcSearch, pipelineSearch, pipelineMapped, pipelineSort]);
@@ -1863,7 +1884,12 @@ export default function LandLeadsAdminPage() {
     TOURED: { label: 'Toured', color: 'bg-amber-500/20 text-amber-300 border-amber-500/50' },
     OFFER_RECEIVED: { label: 'Offer Received', color: 'bg-purple-500/20 text-purple-400 border-purple-500/50' },
     WON: { label: 'Won', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' },
-    DISPO_ARCHIVE: { label: 'Dispo Archive', color: 'bg-zinc-500/20 text-zinc-400 border-zinc-500/50' }
+    DISPO_ARCHIVE: { label: 'Dispo Archive', color: 'bg-zinc-500/20 text-zinc-400 border-zinc-500/50' },
+    // Mastermind (Go West) stages
+    ZOOM_BOOKED: { label: 'Zoom Booked', color: 'bg-blue-500/20 text-blue-400 border-blue-500/50' },
+    ZOOM_COMPLETED: { label: 'Zoom Completed', color: 'bg-amber-500/20 text-amber-300 border-amber-500/50' },
+    MM_OFFER_MADE: { label: 'Offer Made', color: 'bg-purple-500/20 text-purple-400 border-purple-500/50' },
+    SIGNED_CLIENT: { label: 'Signed Client', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50' }
   };
 
   // Shared search matcher for every bucket's search bar. Matches the usual
@@ -2725,6 +2751,11 @@ export default function LandLeadsAdminPage() {
     setRawLeads(prev => prev.map(l =>
       l.id === leadId ? { ...l, pipeline_status: newStatus, status: newStatus.toLowerCase() } : l
     ));
+    // Mastermind leads live in their own walled array, so update it too or the
+    // stage dropdown would snap back until the next refetch.
+    setInvestorLeadsData(prev => prev.map(l =>
+      l.id === leadId ? { ...l, pipeline_status: newStatus, status: newStatus.toLowerCase() } : l
+    ));
 
     // Also update selectedLead if it's the same lead (for modal state)
     if (selectedLead && selectedLead.id === leadId) {
@@ -3256,7 +3287,8 @@ export default function LandLeadsAdminPage() {
     follow_up_call: 'Follow Up Call',
     send_offer: 'Send Offer',
     offer_follow_up: 'Offer Follow Up',
-    title_work: 'Title Work Call'
+    title_work: 'Title Work Call',
+    mastermind_zoom: 'Zoom Call'
   };
 
   const TASK_TYPE_COLORS = {
@@ -3265,7 +3297,8 @@ export default function LandLeadsAdminPage() {
     follow_up_call: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/50',
     send_offer: 'bg-purple-500/20 text-purple-400 border-purple-500/50',
     offer_follow_up: 'bg-amber-500/20 text-amber-400 border-amber-500/50',
-    title_work: 'bg-pink-500/20 text-pink-400 border-pink-500/50'
+    title_work: 'bg-pink-500/20 text-pink-400 border-pink-500/50',
+    mastermind_zoom: 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/50'
   };
 
   // Normalize legacy/unknown task_type values to a valid key
@@ -4787,7 +4820,9 @@ export default function LandLeadsAdminPage() {
     } catch { showToast('Cancel failed', 'error'); }
   };
 
-  const renderLeadCard = (lead) => (
+  const renderLeadCard = (lead) => {
+    const investor = isInvestorLead(lead);
+    return (
                   <div
                     key={lead.id}
                     id={`lead-card-${lead.id}`}
@@ -4855,7 +4890,7 @@ export default function LandLeadsAdminPage() {
                       {/* Tags row (interest/status signals) at the top of the card */}
                       <div className="flex items-center gap-1.5 flex-wrap mb-3">
                         <FreshBadge lead={lead} />
-                        {!(lead.source === 'dispo-buyer' || lead.form_data?.buyer) && (lead.map_uploaded ? <MappedBadge /> : <NotMappedBadge />)}
+                        {!(lead.source === 'dispo-buyer' || lead.form_data?.buyer || investor) && (lead.map_uploaded ? <MappedBadge /> : <NotMappedBadge />)}
                         <HammerBadge lead={lead} />
                         <TeammateBadge lead={lead} />
                       </div>
@@ -4905,7 +4940,7 @@ export default function LandLeadsAdminPage() {
                       {/* DEAL VALUE + REVIEW: engine estimate (auto-scored) + the human
                           reviewed value that feeds Google. Sellers only, never dispo
                           buyers (buyers must never report a value to Google). */}
-                      {!(lead.source === 'dispo-buyer' || lead.form_data?.buyer) && (
+                      {!(lead.source === 'dispo-buyer' || lead.form_data?.buyer || investor) && (
                         <ReviewPanel lead={lead} onSave={saveReview} />
                       )}
 
@@ -5012,8 +5047,8 @@ export default function LandLeadsAdminPage() {
                                     </div>
                                   )}
                                 </div>
-                                {/* Push to partners, right from the card (sellers only; buyers never go to partners) */}
-                                {!(lead.source === 'dispo-buyer' || lead.form_data?.buyer) && (
+                                {/* Push to partners, right from the card (sellers only; buyers + mastermind never go to partners) */}
+                                {!(lead.source === 'dispo-buyer' || lead.form_data?.buyer || investor) && (
                                   <MondayPushButton lead={lead} onToast={(m, t) => showToast(m, t)} compact unread={partnerUnread[lead.id] || 0} />
                                 )}
                             </div>
@@ -5047,10 +5082,11 @@ export default function LandLeadsAdminPage() {
                       {/* STATUS DROPDOWN - Prominent at top */}
                       <div className="mb-4">
                         {(() => {
-                          const smartStatus = getSmartStatus(lead);
+                          // Mastermind applicants run their own 4-stage pipeline; buyers
+                          // (Dispo Center) run the buyer pipeline; sellers keep theirs.
+                          const smartStatus = investor ? mastermindStage(lead) : getSmartStatus(lead);
                           const statusInfo = STATUS_CONFIG[smartStatus] || STATUS_CONFIG.NEW;
-                          // Buyers (Dispo Center) run the buyer pipeline; sellers keep theirs.
-                          let opts = isBuyerLead(lead) ? BUYER_STAGES : PIPELINE_STATUSES;
+                          let opts = investor ? MASTERMIND_STAGES : isBuyerLead(lead) ? BUYER_STAGES : PIPELINE_STATUSES;
                           // Never show a blank select: if the current value isn't in the
                           // list (e.g. a legacy status), surface it as its own option.
                           if (!opts.some(o => o.value === smartStatus)) {
@@ -5074,7 +5110,8 @@ export default function LandLeadsAdminPage() {
                         })()}
                       </div>
 
-                      {/* Deal strip: offer, direction, follow-up */}
+                      {/* Deal strip: offer, direction, follow-up (sellers only) */}
+                      {!investor && (
                       <DealStrip
                         lead={lead}
                         repName={currentUserName}
@@ -5087,6 +5124,7 @@ export default function LandLeadsAdminPage() {
                         onMarkLost={markLost}
                         onProduceOffer={(l) => setOfferModalLead(l)}
                       />
+                      )}
 
                       {/* Owner Name & Time */}
                       <div className="mb-4">
@@ -5099,7 +5137,40 @@ export default function LandLeadsAdminPage() {
                         <div className="mt-1 text-xs text-slate-500">Lead received {timeAgo(lead.created_at)}</div>
                       </div>
 
-                    {/* Property Location */}
+                    {/* Mastermind application summary (replaces the land fields) */}
+                    {investor && (() => {
+                      const fd = lead.form_data || {};
+                      const apptLabel = fd.appointment_label || (fd.appointment_at ? (new Date(fd.appointment_at).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' CT') : null);
+                      const apptPast = fd.appointment_at && new Date(fd.appointment_at).getTime() < Date.now();
+                      const capital = (fd.application?.capital || '').trim();
+                      const has50k = (fd.has_50k || '').toLowerCase() === 'yes';
+                      return (
+                        <div className="space-y-2 mb-3 pb-3 border-b border-slate-700/50">
+                          <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Mastermind Application</div>
+                          {apptLabel && (
+                            <div className={`flex items-center gap-2 text-sm font-medium rounded-lg px-3 py-2 ${apptPast ? 'bg-slate-700/40 text-slate-400' : 'bg-blue-500/15 text-blue-300'}`}>
+                              <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                              Zoom: {apptLabel}{apptPast && <span className="text-xs">(past)</span>}
+                            </div>
+                          )}
+                          {capital && (
+                            <div className="text-xs">
+                              <span className="text-slate-500">Capital to invest:</span>{' '}
+                              <span className={has50k ? 'text-emerald-400 font-semibold' : 'text-slate-300'}>{capital}</span>
+                            </div>
+                          )}
+                          {fd.why && (
+                            <div className="text-xs">
+                              <span className="text-slate-500">Why they want to meet:</span>{' '}
+                              <span className="text-cyan-400 italic">{fd.why}</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* Property Location (sellers only) */}
+                    {!investor && (
                     <div className="space-y-2 mb-3 pb-3 border-b border-slate-700/50">
                       <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Property Location</div>
                       <LeadField
@@ -5130,8 +5201,10 @@ export default function LandLeadsAdminPage() {
                         placeholder="Acres"
                       />
                     </div>
+                    )}
 
-                    {/* Property Details */}
+                    {/* Property Details (sellers only) */}
+                    {!investor && (
                     <div className="space-y-2 mb-3 pb-3 border-b border-slate-700/50">
                       <div className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Property Details</div>
                       <div className="grid grid-cols-2 gap-2 text-xs">
@@ -5187,6 +5260,7 @@ export default function LandLeadsAdminPage() {
                         )}
                       </div>
                     </div>
+                    )}
 
                     {/* Contact Info */}
                     <div className="space-y-2 text-sm mb-3">
@@ -5317,6 +5391,7 @@ export default function LandLeadsAdminPage() {
 
                     {/* Actions */}
                     <div className="mt-2 pt-2 border-t border-slate-700/50 flex gap-2">
+                      {!investor && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -5343,6 +5418,7 @@ export default function LandLeadsAdminPage() {
                           </>
                         )}
                       </button>
+                      )}
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -5364,6 +5440,7 @@ export default function LandLeadsAdminPage() {
                       >
                         View Details
                       </button>
+                      {!investor && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -5376,6 +5453,7 @@ export default function LandLeadsAdminPage() {
                       >
                         Assign
                       </button>
+                      )}
                     </div>
 
 
@@ -5403,7 +5481,8 @@ export default function LandLeadsAdminPage() {
                     </div>
                     </div>{/* End p-5 wrapper */}
                   </div>
-  );
+    );
+  };
 
   // Client-only: skip server render entirely to avoid SSR/prerender crashes.
   if (!hasMounted) return <div className="min-h-screen bg-slate-900" />;
@@ -5687,7 +5766,7 @@ export default function LandLeadsAdminPage() {
               ? ['vbb-queue', 'shared-calendar', 'follow-up', 'lost', 'activity-log', 'organizations', 'subdivision-inflow', 'all-leads', 'unassigned', 'archive', 'create-lead', 'export', 'session-analytics', 'partners', 'om-search', 'investors', 'changelog']
               : ['shared-calendar', 'follow-up', 'lost', 'subdivision-inflow', 'all-leads', 'investors'];
             const up = (l) => (l.pipeline_status || l.status || '').toUpperCase();
-            const labelFor = (tab) => tab === 'dispo-center' ? 'Dispo Center' : tab === 'vbb-queue' ? 'Google Upload Queue' : tab === 'needs-touch' ? 'Needs a Touch' : tab === 'ppc-inflow' ? 'PPC Inflow' : tab === 'appointment-set' ? 'Mapped & Appointment Set' : tab === 'offer-curated' ? 'Offer Curated' : tab === 'offer-made' ? 'Offer Made' : tab === 'agreement-sent' ? 'Signed Contracts' : tab === 'om-search' ? 'OM Search' : tab === 'changelog' ? 'Change Log' : tab === 'campaigns' ? 'Follow-Up Campaigns' : tab === 'shared-calendar' ? 'Shared Calendar' : tab === 'activity-log' ? 'Activity Log' : tab === 'session-analytics' ? 'Session Analytics' : tab === 'subdivision-inflow' ? 'Subdivision Inflow' : tab === 'archive' ? 'Archive' : tab === 'export' ? 'Export CSV' : tab === 'follow-up' ? 'Follow-Up' : tab === 'lost' ? 'Lost' : tab === 'partners' ? 'Partners' : tab === 'investors' ? 'Investors' : tab === 'organizations' ? 'Organizations' : tab === 'unassigned' ? 'Unassigned' : tab === 'create-lead' ? 'Create Lead' : tab === 'all-leads' ? 'All Leads' : tab.replace('-', ' ');
+            const labelFor = (tab) => tab === 'dispo-center' ? 'Dispo Center' : tab === 'vbb-queue' ? 'Google Upload Queue' : tab === 'needs-touch' ? 'Needs a Touch' : tab === 'ppc-inflow' ? 'PPC Inflow' : tab === 'appointment-set' ? 'Mapped & Appointment Set' : tab === 'offer-curated' ? 'Offer Curated' : tab === 'offer-made' ? 'Offer Made' : tab === 'agreement-sent' ? 'Signed Contracts' : tab === 'om-search' ? 'OM Search' : tab === 'changelog' ? 'Change Log' : tab === 'campaigns' ? 'Follow-Up Campaigns' : tab === 'shared-calendar' ? 'Shared Calendar' : tab === 'activity-log' ? 'Activity Log' : tab === 'session-analytics' ? 'Session Analytics' : tab === 'subdivision-inflow' ? 'Subdivision Inflow' : tab === 'archive' ? 'Archive' : tab === 'export' ? 'Export CSV' : tab === 'follow-up' ? 'Follow-Up' : tab === 'lost' ? 'Lost' : tab === 'partners' ? 'Partners' : tab === 'investors' ? 'Mastermind' : tab === 'organizations' ? 'Organizations' : tab === 'unassigned' ? 'Unassigned' : tab === 'create-lead' ? 'Create Lead' : tab === 'all-leads' ? 'All Leads' : tab.replace('-', ' ');
             const countFor = (tab) => {
               if (tab === 'needs-touch') { const n = needsTouchLeads().length; return n ? ` (${n})` : ''; }
               if (tab === 'unassigned') return ` (${unassignedLeads.length})`;
@@ -6838,9 +6917,14 @@ export default function LandLeadsAdminPage() {
         })()}
 
         {activeTab === 'shared-calendar' && (() => {
+          // Admins see the whole team's calendar; everyone else (a closer /
+          // acquisition manager like Anthony or TJ) sees ONLY their own tasks,
+          // never Jordan's. That's the whole point of "my calendar".
+          const teamView = isAdmin;
           const start = new Date(); start.setHours(0, 0, 0, 0);
           const upcoming = (scheduledTasks || [])
             .filter((t) => t.due_at && new Date(t.due_at) >= start)
+            .filter((t) => teamView || t.assigned_to === currentUserId)
             .sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
           const byDay = {};
           for (const t of upcoming) {
@@ -6850,6 +6934,7 @@ export default function LandLeadsAdminPage() {
           const days = Object.keys(byDay).sort((a, b) => new Date(a) - new Date(b));
           const jordanName = usersById[adminUserId] || 'Jordan';
           const anthonyName = usersById[acquisitionManagerId] || 'Anthony';
+          const myName = (usersById[currentUserId] || currentUserName || 'You').split(' ')[0];
           const jordanTotal = upcoming.filter((t) => t.assigned_to === adminUserId).length;
           const anthonyTotal = upcoming.filter((t) => t.assigned_to === acquisitionManagerId).length;
           return (
@@ -6857,19 +6942,26 @@ export default function LandLeadsAdminPage() {
               <div className="bg-gradient-to-br from-indigo-500/10 to-indigo-600/5 border border-indigo-500/40 rounded-xl p-6">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h2 className="text-2xl font-bold text-indigo-300">Shared Calendar</h2>
-                    <p className="text-slate-400 text-sm mt-1">Upcoming tasks for {jordanName} and {anthonyName}</p>
+                    <h2 className="text-2xl font-bold text-indigo-300">{teamView ? 'Shared Calendar' : 'My Calendar'}</h2>
+                    <p className="text-slate-400 text-sm mt-1">{teamView ? `Upcoming tasks for ${jordanName} and ${anthonyName}` : `Your upcoming tasks, ${myName}`}</p>
                   </div>
-                  <div className="flex items-center gap-5 text-center">
-                    <div>
-                      <div className="text-3xl font-bold text-blue-300">{jordanTotal}</div>
-                      <div className="text-xs text-slate-500 uppercase tracking-wide">{jordanName}</div>
+                  {teamView ? (
+                    <div className="flex items-center gap-5 text-center">
+                      <div>
+                        <div className="text-3xl font-bold text-blue-300">{jordanTotal}</div>
+                        <div className="text-xs text-slate-500 uppercase tracking-wide">{jordanName}</div>
+                      </div>
+                      <div>
+                        <div className="text-3xl font-bold text-purple-300">{anthonyTotal}</div>
+                        <div className="text-xs text-slate-500 uppercase tracking-wide">{anthonyName}</div>
+                      </div>
                     </div>
-                    <div>
-                      <div className="text-3xl font-bold text-purple-300">{anthonyTotal}</div>
-                      <div className="text-xs text-slate-500 uppercase tracking-wide">{anthonyName}</div>
+                  ) : (
+                    <div className="text-center">
+                      <div className="text-3xl font-bold text-purple-300">{upcoming.length}</div>
+                      <div className="text-xs text-slate-500 uppercase tracking-wide">{myName}</div>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
 
@@ -6891,22 +6983,32 @@ export default function LandLeadsAdminPage() {
                         <div className="font-semibold text-white">
                           {isToday ? 'Today · ' : ''}{d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
                         </div>
+                        {teamView && (
                         <div className="flex items-center gap-2 text-xs">
                           <span className="px-2 py-0.5 rounded-full bg-blue-900/40 text-blue-300 border border-blue-700/50">{jordanName} {jCount}</span>
                           <span className="px-2 py-0.5 rounded-full bg-purple-900/40 text-purple-300 border border-purple-700/50">{anthonyName} {aCount}</span>
                         </div>
+                        )}
                       </div>
                       <div className="divide-y divide-slate-800">
                         {tasks.map((t) => {
-                          const lead = allLeads.find((l) => l.id === t.lead_id);
+                          // A task's lead may be a seller (allLeads) OR a mastermind
+                          // applicant (walled-off investorLeadsData). Look in both, then
+                          // color the row by which kind it is.
+                          const lead = allLeads.find((l) => l.id === t.lead_id) || (investorLeadsData || []).find((l) => l.id === t.lead_id);
                           const name = lead?.full_name || lead?.name || 'Lead';
+                          const mm = isInvestorLead(lead);
+                          const kindLabel = mm ? 'Mastermind' : 'Property';
+                          const kindBar = mm ? 'bg-fuchsia-500' : 'bg-emerald-500';
+                          const kindChip = mm ? 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/40' : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40';
                           const isJordan = t.assigned_to === adminUserId;
                           const who = isJordan ? jordanName : (t.assigned_to === acquisitionManagerId ? anthonyName : (usersById[t.assigned_to] || 'Team'));
                           const chip = isJordan ? 'bg-blue-900/40 text-blue-300 border-blue-700/50' : 'bg-purple-900/40 text-purple-300 border-purple-700/50';
                           const time = new Date(t.due_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
                           const typeLabel = TASK_TYPE_LABELS[normalizeTaskType(t.task_type)] || 'Task';
                           return (
-                            <div key={t.id} className="px-4 py-2.5 hover:bg-slate-800/40 transition flex items-center gap-3">
+                            <div key={t.id} className="relative px-4 py-2.5 hover:bg-slate-800/40 transition flex items-center gap-3">
+                              <span className={`absolute left-0 top-0 bottom-0 w-1 ${kindBar}`} aria-hidden="true" />
                               {editingTaskTime === t.id ? (
                                 <div className="flex items-center gap-1 flex-shrink-0">
                                   <input type="date" value={editingDateValue} onChange={(e) => setEditingDateValue(e.target.value)} min={new Date().toISOString().split('T')[0]} className="w-32 px-1.5 py-0.5 bg-slate-900 border border-blue-500 rounded text-xs text-white focus:outline-none" />
@@ -6917,8 +7019,13 @@ export default function LandLeadsAdminPage() {
                               ) : (
                                 <button onClick={() => { setEditingTaskTime(t.id); setEditingDateValue(new Date(t.due_at).toISOString().split('T')[0]); setEditingTimeValue(time); }} title="Reschedule" className="text-sm text-slate-400 w-20 flex-shrink-0 text-left hover:text-blue-400 hover:underline">{time}</button>
                               )}
-                              <button onClick={() => reassignTask(t.id, isJordan ? acquisitionManagerId : adminUserId)} title="Click to reassign" className={`text-[10px] px-2 py-0.5 rounded-full border flex-shrink-0 hover:opacity-80 ${chip}`}>{who}</button>
+                              {teamView ? (
+                                <button onClick={() => reassignTask(t.id, isJordan ? acquisitionManagerId : adminUserId)} title="Click to reassign" className={`text-[10px] px-2 py-0.5 rounded-full border flex-shrink-0 hover:opacity-80 ${chip}`}>{who}</button>
+                              ) : (
+                                <span className={`text-[10px] px-2 py-0.5 rounded-full border flex-shrink-0 ${kindChip}`}>{kindLabel}</span>
+                              )}
                               <button onClick={() => lead && openLeadDetails(lead)} className="text-sm text-white truncate flex-1 text-left hover:underline">{name}</button>
+                              {teamView && <span className={`text-[10px] px-2 py-0.5 rounded-full border flex-shrink-0 ${kindChip}`}>{kindLabel}</span>}
                               <span className="text-xs text-slate-500 flex-shrink-0">{typeLabel}</span>
                             </div>
                           );
@@ -9139,115 +9246,150 @@ export default function LandLeadsAdminPage() {
           />
         )}
 
-        {/* INVESTORS TAB (Go West Lands investor applications) */}
+        {/* MASTERMIND TAB (Go West Lands applications: own pipeline, own calendar) */}
         {activeTab === 'investors' && (() => {
-          const investorLeads = (investorLeadsData || [])
+          const all = (investorLeadsData || []);
+          // Stage counts for the tab row.
+          const countFor = (val) => all.filter((l) => mastermindStage(l) === val).length;
+          const stageTabs = [{ value: 'ALL', label: 'All' }, ...MASTERMIND_STAGES];
+          // Calendar: group mastermind Zoom appointments by day.
+          const apptByDay = {};
+          for (const l of all) {
+            const at = l.form_data?.appointment_at;
+            if (!at) continue;
+            const k = new Date(at).toDateString();
+            (apptByDay[k] = apptByDay[k] || []).push(l);
+          }
+          const first = new Date(mmMonth.getFullYear(), mmMonth.getMonth(), 1);
+          const startDow = first.getDay();
+          const daysInMonth = new Date(mmMonth.getFullYear(), mmMonth.getMonth() + 1, 0).getDate();
+          const cells = [];
+          for (let i = 0; i < startDow; i++) cells.push(null);
+          for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(mmMonth.getFullYear(), mmMonth.getMonth(), d));
+          const todayStr = new Date().toDateString();
+          const monthLabel = mmMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+          const totalThisMonth = cells.filter(Boolean).reduce((n, d) => n + (apptByDay[d.toDateString()]?.length || 0), 0);
+          const shiftMonth = (delta) => setMmMonth(new Date(mmMonth.getFullYear(), mmMonth.getMonth() + delta, 1));
+          const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+          const selAppts = (apptByDay[mmSelectedDay] || []).slice().sort((a, b) => new Date(a.form_data.appointment_at) - new Date(b.form_data.appointment_at));
+          const selLabel = new Date(mmSelectedDay).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+          // Board cards: filter by the selected stage, soonest Zoom first.
+          const boardLeadsMm = all
+            .filter((l) => mmStage === 'ALL' || mastermindStage(l) === mmStage)
             .slice()
             .sort((a, b) => {
               const at = a.form_data?.appointment_at ? new Date(a.form_data.appointment_at).getTime() : Infinity;
               const bt = b.form_data?.appointment_at ? new Date(b.form_data.appointment_at).getTime() : Infinity;
               return at - bt;
             });
-          const fmtAppt = (l) => {
-            if (l.form_data?.appointment_label) return l.form_data.appointment_label;
-            if (l.form_data?.appointment_at) {
-              try {
-                return new Date(l.form_data.appointment_at).toLocaleString('en-US', {
-                  weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago'
-                }) + ' CT';
-              } catch { return l.form_data.appointment_at; }
-            }
-            return null;
-          };
-          const now = Date.now();
           return (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-bold">Investors</h2>
-                  <p className="text-slate-400 text-sm">Go West Lands investor applications with scheduled appointments.</p>
+            <div className="space-y-6">
+              <div className="bg-gradient-to-br from-fuchsia-500/10 to-purple-600/5 border border-fuchsia-500/40 rounded-xl p-6">
+                <div className="flex items-start justify-between gap-4 flex-wrap">
+                  <div>
+                    <h2 className="text-2xl font-bold text-fuchsia-300">Mastermind</h2>
+                    <p className="text-slate-400 text-sm mt-1">Go West applications on a Zoom-to-client pipeline. {totalThisMonth} Zoom{totalThisMonth === 1 ? '' : 's'} in {monthLabel}.</p>
+                  </div>
+                  <span className="text-slate-400 text-sm">{all.length} total</span>
                 </div>
-                <span className="text-slate-400 text-sm">{investorLeads.length} total</span>
               </div>
 
-              {investorLeads.length === 0 ? (
+              {/* Mastermind calendar */}
+              <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
+                <div className="xl:col-span-3 bg-slate-800/50 border border-slate-700/50 rounded-xl p-5">
+                  <div className="flex items-center justify-between mb-4">
+                    <button onClick={() => shiftMonth(-1)} className="p-2 rounded-lg hover:bg-slate-700 text-slate-300" aria-label="Previous month">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+                    </button>
+                    <div className="flex items-center gap-3">
+                      <h3 className="text-lg font-bold text-white">{monthLabel}</h3>
+                      <button onClick={() => { const t = new Date(); setMmMonth(new Date(t.getFullYear(), t.getMonth(), 1)); setMmSelectedDay(t.toDateString()); }} className="text-xs px-2 py-1 rounded bg-slate-700 text-slate-300 hover:bg-slate-600">Today</button>
+                    </div>
+                    <button onClick={() => shiftMonth(1)} className="p-2 rounded-lg hover:bg-slate-700 text-slate-300" aria-label="Next month">
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-7 gap-1 mb-1">
+                    {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => (
+                      <div key={d} className="text-center text-[11px] font-semibold uppercase tracking-wide text-slate-500 py-1">{d}</div>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
+                    {cells.map((d, idx) => {
+                      if (!d) return <div key={`e${idx}`} />;
+                      const ds = d.toDateString();
+                      const dayAppts = (apptByDay[ds] || []).slice().sort((a, b) => new Date(a.form_data.appointment_at) - new Date(b.form_data.appointment_at));
+                      const isToday = ds === todayStr;
+                      const isSel = ds === mmSelectedDay;
+                      return (
+                        <button
+                          key={ds}
+                          onClick={() => setMmSelectedDay(ds)}
+                          className={`relative min-h-[92px] rounded-lg p-1.5 text-left align-top transition border flex flex-col ${isSel ? 'border-fuchsia-500 bg-fuchsia-500/15' : isToday ? 'border-slate-500 bg-slate-700/40' : 'border-slate-700/40 hover:bg-slate-700/40'}`}
+                        >
+                          <span className={`text-xs mb-1 ${isToday ? 'text-fuchsia-300 font-bold' : 'text-slate-400'}`}>{d.getDate()}</span>
+                          <div className="flex flex-col gap-0.5 overflow-hidden">
+                            {dayAppts.slice(0, 3).map(l => (
+                              <span key={l.id} className="block rounded bg-fuchsia-500/20 border border-fuchsia-500/40 text-fuchsia-200 text-[10px] leading-tight px-1 py-0.5 truncate" title={`${fmtTime(l.form_data.appointment_at)} ${l.name || l.full_name || 'Applicant'} (Mastermind)`}>
+                                <span className="font-semibold">{fmtTime(l.form_data.appointment_at)}</span> {l.name || l.full_name || 'Applicant'}
+                              </span>
+                            ))}
+                            {dayAppts.length > 3 && (<span className="text-[10px] text-slate-400 px-1">+{dayAppts.length - 3} more</span>)}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-3 flex items-center gap-3 text-[11px] text-slate-400">
+                    <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-fuchsia-500/40 border border-fuchsia-500/60"></span> Mastermind Zoom</span>
+                    <span className="text-slate-500">Seller property appointments live on the Shared Calendar.</span>
+                  </div>
+                </div>
+
+                {/* Selected day's Zooms */}
+                <div className="xl:col-span-2">
+                  <h3 className="text-lg font-bold text-white mb-1">{selLabel}</h3>
+                  <p className="text-sm text-slate-400 mb-3">{selAppts.length} Zoom{selAppts.length === 1 ? '' : 's'}</p>
+                  {selAppts.length === 0 ? (
+                    <div className="text-center py-10 text-slate-500 border border-dashed border-slate-700 rounded-xl">No Zooms this day.</div>
+                  ) : (
+                    <div className="space-y-2">
+                      {selAppts.map(l => (
+                        <button key={l.id} onClick={() => openLeadDetails(l)} className="w-full text-left flex items-center gap-3 rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/10 px-3 py-2.5 hover:bg-fuchsia-500/15">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-fuchsia-500/20 text-fuchsia-200 text-sm font-semibold flex-shrink-0">{fmtTime(l.form_data.appointment_at)}</span>
+                          <span className="min-w-0">
+                            <span className="block text-sm text-white truncate">{l.name || l.full_name || 'Applicant'}</span>
+                            <span className="block text-[11px] text-fuchsia-300/80">Mastermind · {STATUS_CONFIG[mastermindStage(l)]?.label}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Stage tabs */}
+              <div className="flex items-center gap-2 flex-wrap">
+                {stageTabs.map((s) => {
+                  const n = s.value === 'ALL' ? all.length : countFor(s.value);
+                  const active = mmStage === s.value;
+                  return (
+                    <button key={s.value} onClick={() => setMmStage(s.value)} className={`px-3 py-1.5 rounded-lg text-sm font-medium border ${active ? 'bg-fuchsia-600/30 border-fuchsia-500/50 text-fuchsia-200' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'}`}>
+                      {s.label} <span className="text-slate-500">({n})</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Mastermind lead cards (same rich card as PPC Inflow, minus land fields) */}
+              {boardLeadsMm.length === 0 ? (
                 <div className="bg-slate-800/40 border border-slate-700/50 rounded-xl p-10 text-center">
-                  <p className="text-slate-300 font-medium">No investor applications yet.</p>
-                  <p className="text-slate-500 text-sm mt-1">Submissions from the Go West Lands landing page will appear here.</p>
+                  <p className="text-slate-300 font-medium">No mastermind applications in this stage.</p>
+                  <p className="text-slate-500 text-sm mt-1">Submissions from the Go West Lands ads appear here on a booked Zoom.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {investorLeads.map((l) => {
-                    const appt = fmtAppt(l);
-                    const apptTs = l.form_data?.appointment_at ? new Date(l.form_data.appointment_at).getTime() : null;
-                    const isPast = apptTs != null && apptTs < now;
-                    const capitalAns = (l.form_data?.application?.capital || '').trim();
-                    const has50k = (l.form_data?.has_50k || '').toLowerCase() === 'yes';
-                    return (
-                      <div
-                        key={l.id}
-                        onClick={() => openLeadDetails(l)}
-                        className="text-left bg-slate-800/60 hover:bg-slate-800 border border-slate-700/60 hover:border-blue-500/50 rounded-xl p-5 transition cursor-pointer"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="font-semibold text-white truncate">{l.name || l.full_name || 'Unnamed investor'}</div>
-                            <div className="text-sm text-slate-400 truncate">{l.email || 'no email'}</div>
-                            <div className="text-sm text-slate-400">{l.phone || 'no phone'}</div>
-                          </div>
-                          {capitalAns && (
-                            <span className={`flex-shrink-0 text-xs font-semibold px-2 py-1 rounded-full ${has50k ? 'bg-emerald-500/15 text-emerald-400' : 'bg-slate-600/30 text-slate-300'}`}>
-                              {capitalAns}
-                            </span>
-                          )}
-                        </div>
-
-                        {l.phone && (
-                          <div className="flex items-center gap-2 mt-3">
-                            <button
-                              onClick={(e) => { e.stopPropagation(); setCallLead(l); }}
-                              title="Call"
-                              className="px-3 py-1.5 rounded-lg bg-green-600/20 hover:bg-green-600/40 text-green-300 text-xs font-semibold flex items-center gap-1.5"
-                            >
-                              <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" /></svg>
-                              Call
-                            </button>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); openConversation(l); }}
-                              title="Text"
-                              className="px-3 py-1.5 rounded-lg bg-blue-600/20 hover:bg-blue-600/40 text-blue-300 text-xs font-semibold flex items-center gap-1.5"
-                            >
-                              <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z" /></svg>
-                              Text
-                            </button>
-                          </div>
-                        )}
-
-                        {appt && (
-                          <div className={`mt-3 flex items-center gap-2 text-sm font-medium rounded-lg px-3 py-2 ${isPast ? 'bg-slate-700/40 text-slate-400' : 'bg-blue-500/15 text-blue-300'}`}>
-                            <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
-                            {appt}{isPast && <span className="text-xs">(past)</span>}
-                          </div>
-                        )}
-
-                        {l.form_data?.why && (
-                          <div className="mt-3">
-                            <div className="text-xs uppercase tracking-wide text-slate-500 mb-1">Why they want to meet</div>
-                            <p className="text-sm text-slate-300 line-clamp-3">{l.form_data.why}</p>
-                          </div>
-                        )}
-
-                        <div className="mt-3" onClick={(e) => e.stopPropagation()}>
-                          {renderNotesPreview(l)}
-                        </div>
-
-                        <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
-                          <span>{l.form_data?.source_label || 'Go West Lands'}</span>
-                          <span>{l.created_at ? new Date(l.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}</span>
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {boardLeadsMm.map((l) => renderLeadCard(l))}
                 </div>
               )}
             </div>

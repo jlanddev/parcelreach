@@ -47,11 +47,39 @@ async function sendGoWestCapi(opts) {
   } catch { return []; /* best-effort; a failed CAPI send must never break the application */ }
 }
 
+// Drop the booked Zoom onto the closer's (TJ's) calendar as a scheduled task.
+// Its own task_type 'mastermind_zoom' keeps it on his My Calendar while staying
+// off the seller Appt Set month calendar (which filters task_type === 'meeting').
+// Best-effort: a failure here never breaks the application submit.
+async function bookMastermindZoom(sb, { lead, apptAt, apptLabel, closerId, name, why, capital }) {
+  if (!apptAt || !lead?.id) return;
+  try {
+    const descParts = [];
+    if (apptLabel) descParts.push(apptLabel);
+    if (capital) descParts.push(`Capital: ${capital}`);
+    if (why) descParts.push(String(why).slice(0, 180));
+    await sb.from('scheduled_tasks').insert([{
+      lead_id: lead.id,
+      assigned_to: closerId,
+      created_by: null,
+      task_type: 'mastermind_zoom',
+      title: `Mastermind Zoom: ${name || 'Applicant'}`,
+      description: descParts.join(' · ') || 'Go West mastermind Zoom call',
+      due_at: apptAt,
+      status: 'pending',
+      priority: 'normal',
+      source: 'mastermind',
+    }]);
+  } catch (e) {
+    console.error('[investor intake] mastermind zoom task failed', e?.message || e);
+  }
+}
+
 // POST /api/investor/intake
 // Public intake for Go West Lands investor applications (the gowestcapital.land
 // landing page posts here cross-origin). Creates a lead with source
-// 'go-west-lands' so it shows in the CRM Investors tab, and books the chosen
-// appointment as a scheduled_tasks meeting on Jordan's calendar.
+// 'go-west-lands' so it shows in the CRM Mastermind tab, and books the chosen
+// Zoom as a scheduled task on TJ's (the closer's) calendar.
 //
 // Body: { name, phone, email, has_50k ('Yes'|'No'), message, appointment_at
 //   (ISO, UTC), appointment_label (friendly Central string), appointment_tz,
@@ -136,11 +164,17 @@ export async function POST(request) {
 
     const sb = supabaseAdmin();
 
-    // Route the appointment to Jordan (the admin) so it lands on his calendar.
-    let adminId = null;
+    // Mastermind Zoom calls belong to TJ, the closer, NOT Jordan. Find his user
+    // by email (the stable handle); fall back to any acquisition manager so a
+    // booked Zoom always lands on someone's calendar.
+    let closerId = null;
     try {
-      const { data: admin } = await sb.from('users').select('id').eq('role', 'admin').limit(1).maybeSingle();
-      adminId = admin?.id || null;
+      const { data: tj } = await sb.from('users').select('id').eq('email', 'tj.pelzel@yahoo.com').maybeSingle();
+      closerId = tj?.id || null;
+      if (!closerId) {
+        const { data: am } = await sb.from('users').select('id').eq('role', 'acquisition_manager').limit(1).maybeSingle();
+        closerId = am?.id || null;
+      }
     } catch { /* non-fatal */ }
 
     // If they scheduled a time, the lead goes straight to the Appt Set stage.
@@ -229,15 +263,16 @@ export async function POST(request) {
         return NextResponse.json({ ok: false, error: err2.message }, { status: 500, headers: cors });
       }
       await linkBookingLead(sb, bookingId, lead2.id);
+      await bookMastermindZoom(sb, { lead: lead2, apptAt, apptLabel, closerId, name, why, capital: application.capital });
       return NextResponse.json({ ok: true, leadId: lead2.id, scheduled }, { headers: cors });
     }
 
     // Tie the reserved slot to the lead it belongs to (it was reserved before the
-    // lead existed). No scheduled_tasks meeting is created: investor calls must
-    // NOT land on Jordan's calendar or the seller Appt Set tab. The booked time
-    // lives on the investor lead (form_data.appointment_*) + the bookings row,
-    // and will drive Trevor's notification/calendar invite in a later phase.
+    // lead existed). The booked Zoom also drops a task on TJ's calendar (its own
+    // task_type 'mastermind_zoom', so it shows on his My Calendar but never on the
+    // seller Appt Set month calendar or count).
     await linkBookingLead(sb, bookingId, lead.id);
+    await bookMastermindZoom(sb, { lead, apptAt, apptLabel, closerId, name, why, capital: application.capital });
 
     return NextResponse.json({ ok: true, leadId: lead.id, scheduled }, { headers: cors });
   } catch (err) {
