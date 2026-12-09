@@ -2161,6 +2161,21 @@ export default function LandLeadsAdminPage() {
       showToast('Cleared', 'success');
     } catch (e) { showToast('Could not clear: ' + (e?.message || e), 'error'); }
   };
+  // Mastermind: TJ marks the Zoom done. Completes the pending Zoom task (so it
+  // clears off his calendar) and advances the lead to Zoom Completed.
+  const markZoomCompleted = async (lead) => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const nowIso = new Date().toISOString();
+      const open = (scheduledTasks || []).filter((t) => t.lead_id === lead.id && t.task_type === 'mastermind_zoom' && t.status === 'pending');
+      for (const t of open) {
+        await supabase.from('scheduled_tasks').update({ status: 'completed', completed_at: nowIso, completed_by: user?.id || null }).eq('id', t.id);
+      }
+      if (open.length) setScheduledTasks((prev) => prev.filter((t) => !open.some((o) => o.id === t.id)));
+      await updateLeadStatus(lead.id, 'ZOOM_COMPLETED');
+      showToast('Zoom marked completed', 'success', lead.full_name || lead.name);
+    } catch (e) { showToast('Could not complete: ' + (e?.message || e), 'error'); }
+  };
   const snoozeTask = async (task, days) => {
     const d = new Date(); d.setDate(d.getDate() + days); d.setHours(10, 0, 0, 0);
     const iso = d.toISOString();
@@ -5110,6 +5125,17 @@ export default function LandLeadsAdminPage() {
                             </select>
                           );
                         })()}
+                        {/* Mastermind: one-tap "Zoom completed" that also clears the
+                            Zoom off the closer's calendar. Shown until it's done. */}
+                        {investor && mastermindStage(lead) === 'ZOOM_BOOKED' && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); markZoomCompleted(lead); }}
+                            className="mt-2 w-full px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center justify-center gap-2"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                            Mark Zoom completed
+                          </button>
+                        )}
                       </div>
 
                       {/* Deal strip: offer, direction, follow-up (sellers only) */}
@@ -7293,7 +7319,10 @@ export default function LandLeadsAdminPage() {
 
         {/* MAPPED & APPOINTMENT SET, physician's-office month calendar */}
         {activeTab === 'appointment-set' && (() => {
-          const meetings = (scheduledTasks || []).filter(t => t.task_type === 'meeting');
+          // Admins see every appointment; a closer (TJ/Anthony) sees ONLY their
+          // own, never Jordan's. Seller appts route to Jordan, so TJ's view here
+          // stays clean until something is actually assigned to him.
+          const meetings = (scheduledTasks || []).filter(t => t.task_type === 'meeting').filter(t => isAdmin || t.assigned_to === currentUserId);
           const byDay = {};
           meetings.forEach(t => { if (!t.due_at) return; const k = new Date(t.due_at).toDateString(); (byDay[k] = byDay[k] || []).push(t); });
           const first = new Date(calMonth.getFullYear(), calMonth.getMonth(), 1);
@@ -9306,7 +9335,23 @@ export default function LandLeadsAdminPage() {
                 </div>
               </div>
 
-              {/* Mastermind calendar */}
+              {/* Stage tabs at the top: pick a stage to jump straight to those
+                  cards. "All" also shows the month calendar; any other stage shows
+                  just that stage's cards. */}
+              <div className="flex items-center gap-2 flex-wrap">
+                {stageTabs.map((s) => {
+                  const n = s.value === 'ALL' ? all.length : countFor(s.value);
+                  const active = mmStage === s.value;
+                  return (
+                    <button key={s.value} onClick={() => setMmStage(s.value)} className={`px-3 py-1.5 rounded-lg text-sm font-medium border ${active ? 'bg-green-600/30 border-green-500/50 text-green-200' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'}`}>
+                      {s.label} <span className="text-slate-500">({n})</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Mastermind calendar (shown on the All view) */}
+              {mmStage === 'ALL' && (
               <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
                 <div className="xl:col-span-3 bg-slate-800/50 border border-slate-700/50 rounded-xl p-5">
                   <div className="flex items-center justify-between mb-4">
@@ -9384,19 +9429,7 @@ export default function LandLeadsAdminPage() {
                   )}
                 </div>
               </div>
-
-              {/* Stage tabs */}
-              <div className="flex items-center gap-2 flex-wrap">
-                {stageTabs.map((s) => {
-                  const n = s.value === 'ALL' ? all.length : countFor(s.value);
-                  const active = mmStage === s.value;
-                  return (
-                    <button key={s.value} onClick={() => setMmStage(s.value)} className={`px-3 py-1.5 rounded-lg text-sm font-medium border ${active ? 'bg-green-600/30 border-green-500/50 text-green-200' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'}`}>
-                      {s.label} <span className="text-slate-500">({n})</span>
-                    </button>
-                  );
-                })}
-              </div>
+              )}
 
               {/* Mastermind lead cards (same rich card as PPC Inflow, minus land fields) */}
               {boardLeadsMm.length === 0 ? (
