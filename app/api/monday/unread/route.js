@@ -11,8 +11,17 @@ export async function GET() {
   try {
     const since = new Date(Date.now() - 60 * 864e5).toISOString();
     const { data: ins } = await sb.from('partner_messages')
-      .select('lead_id, board_id, created_at').eq('direction', 'in').gte('created_at', since);
-    if (!ins || !ins.length) return NextResponse.json({ ok: true, counts: {} });
+      .select('lead_id, board_id, board_name, creator_name, body, created_at').eq('direction', 'in').gte('created_at', since)
+      .order('created_at', { ascending: false });
+    if (!ins || !ins.length) return NextResponse.json({ ok: true, counts: {}, recent: [] });
+
+    // Recent reply bodies (last 14 days, capped) so the board's "New since you
+    // last looked" feed can show "[Partner] <name>: <comment>" per lead.
+    const recentCut = Date.now() - 14 * 864e5;
+    const recent = ins
+      .filter((m) => new Date(m.created_at).getTime() >= recentCut)
+      .slice(0, 200)
+      .map((m) => ({ lead_id: m.lead_id, board_name: m.board_name || null, creator_name: m.creator_name || null, body: m.body || null, created_at: m.created_at }));
 
     const leadIds = [...new Set(ins.map((r) => r.lead_id))];
     const { data: reads } = await sb.from('partner_thread_reads')
@@ -25,8 +34,8 @@ export async function GET() {
       const v = viewed[m.lead_id + '|' + m.board_id];
       if (!v || new Date(m.created_at) > new Date(v)) counts[m.lead_id] = (counts[m.lead_id] || 0) + 1;
     }
-    return NextResponse.json({ ok: true, counts });
+    return NextResponse.json({ ok: true, counts, recent });
   } catch {
-    return NextResponse.json({ ok: true, counts: {} });
+    return NextResponse.json({ ok: true, counts: {}, recent: [] });
   }
 }

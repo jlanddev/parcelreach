@@ -1512,6 +1512,25 @@ export default function LandLeadsAdminPage() {
     }
     return deduped;
   };
+  // Partner replies as "New since you last looked" rows: each new inbound Monday
+  // comment on a lead in THIS tab, newer than when the tab was last seen, shown as
+  // "[Partner] <name>" + the comment. Kept separate from tabEventsFor so a lead can
+  // surface a partner reply even if it also has another event (e.g. a new message).
+  const partnerEventsFor = (tab) => {
+    const seen = tabSeen[tab];
+    if (seen == null || !(partnerFeed || []).length) return [];
+    const out = [];
+    for (const m of partnerFeed) {
+      const lead = (allLeads || []).find((l) => l.id === m.lead_id) || (rawLeads || []).find((l) => l.id === m.lead_id);
+      if (!lead || homeTab(lead) !== tab) continue;
+      const ts = new Date(m.created_at).getTime();
+      if (!(ts > seen)) continue;
+      if (dismissedEvents.has(evKey(lead, ts))) continue;
+      out.push({ lead, kind: `[Partner] ${m.creator_name || 'Partner'}`, color: 'text-sky-300', dot: 'bg-sky-400', ts, partner: true, body: m.body || '' });
+    }
+    out.sort((a, b) => b.ts - a.ts);
+    return out;
+  };
   const [ppcSearch, setPpcSearch] = useState('');
   const [pipelineSearch, setPipelineSearch] = useState('');
   const [pipelineMapped, setPipelineMapped] = useState(false);
@@ -4867,9 +4886,10 @@ export default function LandLeadsAdminPage() {
   // Unread partner replies per lead (for the red dot on the Partners button). The
   // 30-min cron syncs new Monday comments; this just reads the stored counts.
   const [partnerUnread, setPartnerUnread] = useState({});
+  const [partnerFeed, setPartnerFeed] = useState([]); // recent inbound partner replies for the What's New feed
   const [tourMsgOpen, setTourMsgOpen] = useState(false); // tour-message editor modal (opened from its campaign card)
   useEffect(() => {
-    const load = () => fetch('/api/monday/unread').then((r) => r.json()).then((j) => { if (j.ok) setPartnerUnread(j.counts || {}); }).catch(() => {});
+    const load = () => fetch('/api/monday/unread').then((r) => r.json()).then((j) => { if (j.ok) { setPartnerUnread(j.counts || {}); setPartnerFeed(j.recent || []); } }).catch(() => {});
     load();
     const iv = setInterval(load, 120000);
     return () => clearInterval(iv);
@@ -5906,8 +5926,8 @@ export default function LandLeadsAdminPage() {
             const newCountFor = (tab) => tab === 'campaigns'
               ? 0
               : tab === 'appointment-set'
-                ? tabEventsFor('appointment-set').length + imminentAppts.length // + imminent appointments (within 30 min)
-                : tabEventsFor(tab).length;
+                ? tabEventsFor('appointment-set').length + imminentAppts.length + partnerEventsFor('appointment-set').length // + imminent appointments (within 30 min) + partner replies
+                : tabEventsFor(tab).length + partnerEventsFor(tab).length;
             const Bubble = ({ n }) => n > 0 ? (
               <span className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[11px] font-bold align-middle">{n > 99 ? '99+' : n}</span>
             ) : null;
@@ -5984,7 +6004,8 @@ export default function LandLeadsAdminPage() {
                 return lead ? { lead, kind: `Appt ${mins <= 1 ? 'now' : fmtCountdown(mins)}`, color: 'text-amber-300', dot: 'bg-amber-400', ts: new Date(task.due_at).getTime(), appt: true } : null;
               }).filter(Boolean)
             : [];
-          const events = [...apptEvents, ...baseEvents];
+          const partnerEvents = partnerEventsFor(activeTab);
+          const events = [...apptEvents, ...partnerEvents, ...baseEvents];
           if (events.length === 0) return null;
           const fmt = (ts) => { const m = Math.round((Date.now() - ts) / 60000); if (m < 60) return `${m}m ago`; const h = Math.round(m / 60); if (h < 24) return `${h}h ago`; return `${Math.round(h / 24)}d ago`; };
           return (
@@ -5998,11 +6019,12 @@ export default function LandLeadsAdminPage() {
               </div>
               <div className="max-h-56 overflow-y-auto divide-y divide-slate-700/50">
                 {events.slice(0, 25).map(ev => (
-                  <div key={`${ev.appt ? 'a:' : ''}${ev.lead.id}`} className="w-full px-4 py-2.5 hover:bg-slate-700/40 flex items-center gap-3">
+                  <div key={`${ev.appt ? 'a:' : ev.partner ? `p:${ev.ts}:` : ''}${ev.lead.id}`} className="w-full px-4 py-2.5 hover:bg-slate-700/40 flex items-center gap-3">
                     <button onClick={() => navigateToLeadCard(ev.lead)} className="flex-1 min-w-0 text-left flex items-center gap-3">
                       <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${ev.dot}`} />
-                      <span className={`text-xs font-semibold uppercase tracking-wide flex-shrink-0 ${ev.color}`}>{ev.kind}</span>
+                      <span className={`text-xs font-semibold tracking-wide flex-shrink-0 ${ev.partner ? 'normal-case' : 'uppercase'} ${ev.color}`}>{ev.kind}</span>
                       <span className="text-sm text-white truncate">{ev.lead.full_name || ev.lead.name || 'Lead'}</span>
+                      {ev.partner && ev.body && <span className="text-xs text-slate-300 truncate">“{ev.body}”</span>}
                       {(ev.lead.last_contact_preview && ev.kind === 'New message') && <span className="text-xs text-slate-400 truncate hidden md:inline">“{ev.lead.last_contact_preview}”</span>}
                       <span className="ml-auto text-xs text-slate-500 flex-shrink-0">{ev.appt ? new Date(ev.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : fmt(ev.ts)}</span>
                     </button>
