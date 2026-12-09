@@ -9356,22 +9356,27 @@ export default function LandLeadsAdminPage() {
                   </div>
                 </div>
 
-                {/* Selected day's Zooms */}
+                {/* Selected day's Zooms: the time list stacks, and each one's full
+                    lead card renders right under it (same as the Appt Set calendar),
+                    so the empty space fills with the card instead of a modal. */}
                 <div className="xl:col-span-2">
                   <h3 className="text-lg font-bold text-white mb-1">{selLabel}</h3>
                   <p className="text-sm text-slate-400 mb-3">{selAppts.length} Zoom{selAppts.length === 1 ? '' : 's'}</p>
                   {selAppts.length === 0 ? (
                     <div className="text-center py-10 text-slate-500 border border-dashed border-slate-700 rounded-xl">No Zooms this day.</div>
                   ) : (
-                    <div className="space-y-2">
+                    <div className="space-y-4">
                       {selAppts.map(l => (
-                        <button key={l.id} onClick={() => openLeadDetails(l)} className="w-full text-left flex items-center gap-3 rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2.5 hover:bg-green-500/15">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-green-500/20 text-green-200 text-sm font-semibold flex-shrink-0">{fmtTime(l.form_data.appointment_at)}</span>
-                          <span className="min-w-0">
-                            <span className="block text-sm text-white truncate">{l.name || l.full_name || 'Applicant'}</span>
-                            <span className="block text-[11px] text-green-300/80">{STATUS_CONFIG[mastermindStage(l)]?.label} with {zoomWith(l)}</span>
-                          </span>
-                        </button>
+                        <div key={l.id}>
+                          <div className="flex items-center gap-2 mb-2">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-green-500/15 text-green-300 text-sm font-semibold">
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                              {fmtTime(l.form_data.appointment_at)}
+                            </span>
+                            <span className="text-xs text-slate-400">{STATUS_CONFIG[mastermindStage(l)]?.label} with {zoomWith(l)}</span>
+                          </div>
+                          {renderLeadCard(l)}
+                        </div>
                       ))}
                     </div>
                   )}
