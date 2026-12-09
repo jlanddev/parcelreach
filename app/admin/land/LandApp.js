@@ -2179,6 +2179,20 @@ export default function LandLeadsAdminPage() {
       showToast('Zoom marked completed', 'success', lead.full_name || lead.name);
     } catch (e) { showToast('Could not complete: ' + (e?.message || e), 'error'); }
   };
+  // Mastermind: no-show. Cancels the Zoom task (clears TJ's calendar), logs a
+  // note, and keeps the lead in Zoom Booked so it can be rebooked.
+  const zoomNoShow = async (lead) => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const open = (scheduledTasks || []).filter((t) => t.lead_id === lead.id && t.task_type === 'mastermind_zoom' && t.status === 'pending');
+      for (const t of open) {
+        await supabase.from('scheduled_tasks').update({ status: 'cancelled', completed_at: new Date().toISOString() }).eq('id', t.id);
+      }
+      if (open.length) setScheduledTasks((prev) => prev.filter((t) => !open.some((o) => o.id === t.id)));
+      await supabase.from('lead_notes').insert({ lead_id: lead.id, user_id: user?.id || null, content: '[NO-SHOW] Missed the Zoom. Text + call to rebook.', mentioned_users: [] });
+      showToast('Marked no-show, rebook when they reply', 'success', lead.full_name || lead.name);
+    } catch (e) { showToast('Could not mark no-show: ' + (e?.message || e), 'error'); }
+  };
   // Mastermind: move a booked Zoom to a new day/time. Updates the time on the
   // lead (form_data.appointment_*) AND the Zoom task (so it moves on TJ's
   // calendar and the mastermind calendar). Creates the task if one doesn't exist
@@ -5174,13 +5188,12 @@ export default function LandLeadsAdminPage() {
                             advances the stage) or reschedule it to a new day/time. */}
                         {investor && mastermindStage(lead) === 'ZOOM_BOOKED' && (
                           <div className="mt-2 space-y-2">
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
                               <button
                                 onClick={(e) => { e.stopPropagation(); markZoomCompleted(lead); }}
-                                className="flex-1 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center justify-center gap-2"
+                                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/40"
                               >
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
-                                Mark Zoom completed
+                                ✓ Complete
                               </button>
                               <button
                                 onClick={(e) => {
@@ -5191,9 +5204,15 @@ export default function LandLeadsAdminPage() {
                                   setMmReschedDate(at.toISOString().split('T')[0]);
                                   setMmReschedTime(at.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Chicago' }));
                                 }}
-                                className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm font-semibold"
+                                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-700/60 text-slate-200 hover:bg-slate-600/60"
                               >
                                 Reschedule
+                              </button>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); zoomNoShow(lead); }}
+                                className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-600/15 text-red-300 border border-red-500/40 hover:bg-red-600/30"
+                              >
+                                No-show
                               </button>
                             </div>
                             {mmReschedLead === lead.id && (
