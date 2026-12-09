@@ -1525,6 +1525,9 @@ export default function LandLeadsAdminPage() {
   const [mmMonth, setMmMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0,0,0,0); return d; });
   const [mmSelectedDay, setMmSelectedDay] = useState(() => new Date().toDateString());
   const [mmStage, setMmStage] = useState('ALL'); // Mastermind board stage filter
+  const [mmReschedLead, setMmReschedLead] = useState(null); // lead id whose Zoom is being rescheduled
+  const [mmReschedDate, setMmReschedDate] = useState('');
+  const [mmReschedTime, setMmReschedTime] = useState('');
   // Reset the render cap whenever the tab or filters change, so each view starts
   // light and only grows when you ask for more.
   useEffect(() => { setCardLimit(60); }, [activeTab, ppcSearch, pipelineSearch, pipelineMapped, pipelineSort]);
@@ -2175,6 +2178,38 @@ export default function LandLeadsAdminPage() {
       await updateLeadStatus(lead.id, 'ZOOM_COMPLETED');
       showToast('Zoom marked completed', 'success', lead.full_name || lead.name);
     } catch (e) { showToast('Could not complete: ' + (e?.message || e), 'error'); }
+  };
+  // Mastermind: move a booked Zoom to a new day/time. Updates the time on the
+  // lead (form_data.appointment_*) AND the Zoom task (so it moves on TJ's
+  // calendar and the mastermind calendar). Creates the task if one doesn't exist
+  // yet (older leads booked before task routing), assigned to TJ.
+  const rescheduleZoom = async (lead, dateStr, timeStr) => {
+    if (!dateStr || !timeStr) { showToast('Pick a date and time', 'error'); return; }
+    try {
+      const iso = zonedToUtcISO(dateStr, timeStr, 'America/Chicago');
+      const label = new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT';
+      const newFd = { ...(lead.form_data || {}), appointment_at: iso, appointment_label: label, appointment_tz: 'America/Chicago' };
+      await supabase.from('leads').update({ form_data: newFd, last_activity_at: new Date().toISOString() }).eq('id', lead.id);
+      setInvestorLeadsData(prev => prev.map(l => l.id === lead.id ? { ...l, form_data: newFd } : l));
+      setRawLeads(prev => prev.map(l => l.id === lead.id ? { ...l, form_data: newFd } : l));
+      // Move (or create) the Zoom task so TJ's calendar follows.
+      const existing = (scheduledTasks || []).find(t => t.lead_id === lead.id && t.task_type === 'mastermind_zoom' && t.status === 'pending');
+      if (existing) {
+        await supabase.from('scheduled_tasks').update({ due_at: iso, updated_at: new Date().toISOString() }).eq('id', existing.id);
+        setScheduledTasks(prev => prev.map(t => t.id === existing.id ? { ...t, due_at: iso } : t));
+      } else {
+        let closerId = null;
+        try {
+          const { data: tj } = await supabase.from('users').select('id').eq('email', 'tj.pelzel@yahoo.com').maybeSingle();
+          closerId = tj?.id || acquisitionManagerId || null;
+        } catch { closerId = acquisitionManagerId || null; }
+        const task = { lead_id: lead.id, assigned_to: closerId, created_by: currentUserId, task_type: 'mastermind_zoom', title: `Mastermind Zoom: ${lead.name || lead.full_name || 'Applicant'}`, description: label, due_at: iso, status: 'pending', priority: 'normal', source: 'mastermind' };
+        const { data: row } = await supabase.from('scheduled_tasks').insert(task).select().single();
+        if (row) setScheduledTasks(prev => prev.concat([row]));
+      }
+      setMmReschedLead(null); setMmReschedDate(''); setMmReschedTime('');
+      showToast(`Zoom moved to ${label}`, 'success', lead.full_name || lead.name);
+    } catch (e) { showToast('Could not reschedule: ' + (e?.message || e), 'error'); }
   };
   const snoozeTask = async (task, days) => {
     const d = new Date(); d.setDate(d.getDate() + days); d.setHours(10, 0, 0, 0);
@@ -5135,16 +5170,41 @@ export default function LandLeadsAdminPage() {
                             </select>
                           );
                         })()}
-                        {/* Mastermind: one-tap "Zoom completed" that also clears the
-                            Zoom off the closer's calendar. Shown until it's done. */}
+                        {/* Mastermind: complete the Zoom (clears TJ's calendar +
+                            advances the stage) or reschedule it to a new day/time. */}
                         {investor && mastermindStage(lead) === 'ZOOM_BOOKED' && (
-                          <button
-                            onClick={(e) => { e.stopPropagation(); markZoomCompleted(lead); }}
-                            className="mt-2 w-full px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center justify-center gap-2"
-                          >
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
-                            Mark Zoom completed
-                          </button>
+                          <div className="mt-2 space-y-2">
+                            <div className="flex gap-2">
+                              <button
+                                onClick={(e) => { e.stopPropagation(); markZoomCompleted(lead); }}
+                                className="flex-1 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold flex items-center justify-center gap-2"
+                              >
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                                Mark Zoom completed
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (mmReschedLead === lead.id) { setMmReschedLead(null); return; }
+                                  const at = lead.form_data?.appointment_at ? new Date(lead.form_data.appointment_at) : new Date();
+                                  setMmReschedLead(lead.id);
+                                  setMmReschedDate(at.toISOString().split('T')[0]);
+                                  setMmReschedTime(at.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Chicago' }));
+                                }}
+                                className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-sm font-semibold"
+                              >
+                                Reschedule
+                              </button>
+                            </div>
+                            {mmReschedLead === lead.id && (
+                              <div className="flex items-center gap-2 bg-slate-900/60 border border-slate-700 rounded-lg p-2" onClick={(e) => e.stopPropagation()}>
+                                <input type="date" value={mmReschedDate} onChange={(e) => setMmReschedDate(e.target.value)} className="flex-1 px-2 py-1 bg-slate-800 border border-slate-600 rounded text-sm text-white focus:outline-none focus:border-green-500" />
+                                <input type="time" value={mmReschedTime} onChange={(e) => setMmReschedTime(e.target.value)} className="px-2 py-1 bg-slate-800 border border-slate-600 rounded text-sm text-white focus:outline-none focus:border-green-500" />
+                                <button onClick={() => rescheduleZoom(lead, mmReschedDate, mmReschedTime)} className="px-3 py-1 rounded bg-green-600 hover:bg-green-500 text-white text-sm font-semibold">Save</button>
+                                <span className="text-[10px] text-slate-500">CT</span>
+                              </div>
+                            )}
+                          </div>
                         )}
                       </div>
 
