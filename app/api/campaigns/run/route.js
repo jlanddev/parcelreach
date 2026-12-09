@@ -80,6 +80,13 @@ async function run(request) {
   // whose audience doesn't match the campaign (the Penny backstop). Any campaign not
   // in this map (missing / inactive) is treated as 'seller' at send time.
   const campAudienceById = new Map((activeCamps || []).map((c) => [c.id, campaignAudience(c)]));
+  // PER-CAMPAIGN LIVE ALLOWLIST: DRIP_HARD_STOP parks every drip by default. A
+  // campaign whose description carries [live] is explicitly cleared to send +
+  // auto-enroll even while the global stop holds (e.g. Anthony's "New Lead, No
+  // Contact" follow-up), while every OTHER campaign stays stopped. The audience
+  // wall and every per-lead guard (opt-out, replied, protected stage, quiet
+  // hours, one-per-day, throttle) still apply to a [live] campaign unchanged.
+  const liveCampIds = new Set((activeCamps || []).filter((c) => /\[live\]/i.test(String(c.description || ''))).map((c) => c.id));
   const { data: due } = await supabase.from('campaign_queue')
     .select('id, lead_id, enrollment_id, message, type, campaign_id')
     .eq('status', 'pending').eq('type', 'text').lte('due_at', now)
@@ -90,6 +97,10 @@ async function run(request) {
   const previewLeads = new Set(); // leads already shown in the dry preview
   for (const item of due || []) {
     try {
+      // A [live] campaign overrides the global stop for ITS queue items; previewOnly
+      // and quiet hours still force dry for everyone. Items with no campaign_id, or
+      // on a non-[live] campaign, stay parked while the global drip is off.
+      const dryRun = previewOnly || quiet || (!live && !liveCampIds.has(item.campaign_id));
       // Throttle: once we've fired the per-run cap, stop; the rest wait for the next tick.
       if ((dryRun ? preview.length : sent) >= MAX_PER_RUN) break;
       // Campaign paused -> skip (leave pending; resumes when the campaign is reactivated).
@@ -167,7 +178,7 @@ async function run(request) {
     }
   }
 
-  if (!dryRun) {
+  if (!previewOnly) {
     try {
       const enrollmentIds = [...new Set((due || []).map((d) => d.enrollment_id))];
       for (const eid of enrollmentIds) {
@@ -317,11 +328,13 @@ async function run(request) {
       const AUTO_ENROLL_PER_RUN = Math.max(1, Number(process.env.CAMPAIGN_AUTOENROLL_PER_RUN) || 150);
       // AUDIENCE WALL: this campaign only pulls in leads of its own audience.
       const audience = campaignAudience(camp);
+      // A [live] campaign enrolls for real even under the global stop; others preview only.
+      const enrollDryCamp = previewOnly || (!live && !liveCampIds.has(camp.id));
       const cand = (await leadsForRule(supabase, { rule, tabs: tokens, stages: tokens, days, maxDays, audience })).slice(0, AUTO_ENROLL_PER_RUN);
 
       for (const lead of cand) {
         if (alreadyEnrolled.has(lead.id)) continue; // already in a campaign
-        if (enrollDry) { autoEnrolled++; autoPreview.push({ campaign: camp.name, lead_id: lead.id, name: lead.full_name || lead.name || 'Lead' }); continue; }
+        if (enrollDryCamp) { autoEnrolled++; autoPreview.push({ campaign: camp.name, lead_id: lead.id, name: lead.full_name || lead.name || 'Lead' }); continue; }
         const r = await enrollLead(supabase, camp, lead);
         if (r.enrolled) { autoEnrolled++; alreadyEnrolled.add(lead.id); }
       }
