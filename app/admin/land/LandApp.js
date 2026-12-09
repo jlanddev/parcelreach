@@ -5563,6 +5563,8 @@ export default function LandLeadsAdminPage() {
                   }
                 } catch {}
               };
+              return null; /* Header bell retired: tasks live in the Tasks box under "New since you last looked", not a header dropdown. */
+              // eslint-disable-next-line no-unreachable
               return <FollowUpsBell tasks={dueTasks} leadsById={leadsById} usersById={usersById} onOpenLead={(l) => navigateToLeadCard(l)} onComplete={completeTask} />;
             })()}
             {currentUserId && <NotificationBell userId={currentUserId} onOpen={handleOpenNotification} />}
