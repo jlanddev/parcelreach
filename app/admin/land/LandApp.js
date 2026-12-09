@@ -4837,6 +4837,10 @@ export default function LandLeadsAdminPage() {
 
   const renderLeadCard = (lead) => {
     const investor = isInvestorLead(lead);
+    // Mastermind leads are worked by the closer (TJ). Pull his name from the
+    // lead's Zoom task assignee, default to TJ.
+    const mmZoomTask = investor ? (scheduledTasks || []).find((t) => t.lead_id === lead.id && t.task_type === 'mastermind_zoom' && t.assigned_to) : null;
+    const closerName = (mmZoomTask && usersById[mmZoomTask.assigned_to] ? usersById[mmZoomTask.assigned_to].split(' ')[0] : 'TJ');
     return (
                   <div
                     key={lead.id}
@@ -4907,9 +4911,15 @@ export default function LandLeadsAdminPage() {
                         <FreshBadge lead={lead} />
                         {!(lead.source === 'dispo-buyer' || lead.form_data?.buyer || investor) && (lead.map_uploaded ? <MappedBadge /> : <NotMappedBadge />)}
                         {/* Hammer + teammate toggle are seller-pipeline signals; a
-                            mastermind applicant isn't "worked by Anthony". */}
+                            mastermind applicant is worked by the closer (TJ). */}
                         {!investor && <HammerBadge lead={lead} />}
                         {!investor && <TeammateBadge lead={lead} />}
+                        {investor && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold bg-green-900/40 border-green-700/50 text-green-300">
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" /></svg>
+                            Working: {closerName}
+                          </span>
+                        )}
                       </div>
 
                       {(lead.source === 'dispo-buyer' || lead.form_data?.buyer) && (() => {
