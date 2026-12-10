@@ -1544,6 +1544,7 @@ export default function LandLeadsAdminPage() {
   const [mmMonth, setMmMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0,0,0,0); return d; });
   const [mmSelectedDay, setMmSelectedDay] = useState(() => new Date().toDateString());
   const [mmStage, setMmStage] = useState('ALL'); // Mastermind board stage filter
+  const [mmSort, setMmSort] = useState('zoom'); // Mastermind pool sort: zoom|newest|response|capital
   const [mmReschedLead, setMmReschedLead] = useState(null); // lead id whose Zoom is being rescheduled
   const [mmReschedDate, setMmReschedDate] = useState('');
   const [mmReschedTime, setMmReschedTime] = useState('');
@@ -9425,15 +9426,57 @@ export default function LandLeadsAdminPage() {
           const fmtTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
           const selAppts = (apptByDay[mmSelectedDay] || []).slice().sort((a, b) => new Date(a.form_data.appointment_at) - new Date(b.form_data.appointment_at));
           const selLabel = new Date(mmSelectedDay).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-          // Board cards: filter by the selected stage, soonest Zoom first.
+          // Board cards: filter by the selected stage, then order by whichever
+          // sort the pool bar has selected. The calendar/selected-day column is
+          // independent of this; it only picks ONE day's Zooms.
+          const SORT_OPTS = [
+            { value: 'zoom', label: 'Soonest Zoom' },
+            { value: 'newest', label: 'Newest first' },
+            { value: 'response', label: 'Needs response' },
+            { value: 'capital', label: 'Capital: high to low' },
+          ];
+          const zoomT = (l) => l.form_data?.appointment_at ? new Date(l.form_data.appointment_at).getTime() : Infinity;
+          const createdT = (l) => l.created_at ? new Date(l.created_at).getTime() : 0;
+          // Pull a number out of whatever capital string the application has
+          // ("$100K-$250K" -> 100000) so we can rank without inventing tiers.
+          const capitalRank = (l) => {
+            const s = String(l.form_data?.application?.capital || '');
+            const m = s.match(/\$?\s*([\d.]+)\s*([km])?/i);
+            if (!m) return -1;
+            let n = parseFloat(m[1]) || 0;
+            const unit = (m[2] || '').toLowerCase();
+            if (unit === 'k') n *= 1e3; else if (unit === 'm') n *= 1e6;
+            return n;
+          };
+          // Most-recent contact direction, same signal the card's "Needs
+          // Response" badge uses (newer of the recent-feed entry or the lead's
+          // own last_contact_* stamp).
+          const lastContact = (l) => {
+            const meta = contactMeta[phoneKey(l.phone || l.owner_phone)];
+            const leadLast = l.last_contact_at ? { created_at: l.last_contact_at, direction: (l.last_contact_dir || '').toUpperCase() } : null;
+            return [meta?.last, leadLast].filter(Boolean).sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0] || null;
+          };
+          const sorters = {
+            zoom: (a, b) => zoomT(a) - zoomT(b),
+            newest: (a, b) => createdT(b) - createdT(a),
+            response: (a, b) => {
+              const ra = lastContact(a), rb = lastContact(b);
+              const na = ra && ra.direction === 'INBOUND' ? 0 : 1;
+              const nb = rb && rb.direction === 'INBOUND' ? 0 : 1;
+              if (na !== nb) return na - nb; // waiting-on-us first
+              // oldest unanswered inbound first (longest left hanging)
+              const ta = na === 0 ? new Date(ra.created_at).getTime() : Infinity;
+              const tb = nb === 0 ? new Date(rb.created_at).getTime() : Infinity;
+              return ta - tb;
+            },
+            capital: (a, b) => capitalRank(b) - capitalRank(a),
+          };
           const boardLeadsMm = all
             .filter((l) => mmStage === 'ALL' || mastermindStage(l) === mmStage)
             .slice()
-            .sort((a, b) => {
-              const at = a.form_data?.appointment_at ? new Date(a.form_data.appointment_at).getTime() : Infinity;
-              const bt = b.form_data?.appointment_at ? new Date(b.form_data.appointment_at).getTime() : Infinity;
-              return at - bt;
-            });
+            .sort(sorters[mmSort] || sorters.zoom);
+          const poolLabel = mmStage === 'ALL' ? 'All applications' : (STATUS_CONFIG[mmStage]?.label || 'Applications');
+          const sortLabel = (SORT_OPTS.find((s) => s.value === mmSort)?.label || 'Soonest Zoom').toLowerCase();
           return (
             <div className="space-y-6">
               <div className="bg-gradient-to-br from-green-500/10 to-emerald-600/5 border border-green-500/40 rounded-xl p-6">
@@ -9542,17 +9585,42 @@ export default function LandLeadsAdminPage() {
               </div>
               )}
 
-              {/* Mastermind lead cards (same rich card as PPC Inflow, minus land fields) */}
-              {boardLeadsMm.length === 0 ? (
-                <div className="bg-slate-800/40 border border-slate-700/50 rounded-xl p-10 text-center">
-                  <p className="text-slate-300 font-medium">No mastermind applications in this stage.</p>
-                  <p className="text-slate-500 text-sm mt-1">Submissions from the Go West Lands ads appear here on a booked Zoom.</p>
+              {/* Pool divider: this bar owns how the whole pool below is sorted.
+                  It is separate from the calendar, which only selects a day. */}
+              <div className="pt-5 border-t border-slate-700/60">
+                <div className="flex items-end justify-between gap-3 flex-wrap mb-4">
+                  <div>
+                    <div className="text-sm font-bold text-slate-200">
+                      {poolLabel}<span className="text-slate-500 font-normal"> · {boardLeadsMm.length}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">Sorted by {sortLabel}. The calendar above only selects a day.</div>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[11px] uppercase tracking-wide text-slate-500 mr-0.5 self-center">Sort</span>
+                    {SORT_OPTS.map((s) => (
+                      <button
+                        key={s.value}
+                        onClick={() => setMmSort(s.value)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium border ${mmSort === s.value ? 'bg-green-600/30 border-green-500/50 text-green-200' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'}`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {boardLeadsMm.map((l) => renderLeadCard(l))}
-                </div>
-              )}
+
+                {/* Mastermind lead cards (same rich card as PPC Inflow, minus land fields) */}
+                {boardLeadsMm.length === 0 ? (
+                  <div className="bg-slate-800/40 border border-slate-700/50 rounded-xl p-10 text-center">
+                    <p className="text-slate-300 font-medium">No mastermind applications in this stage.</p>
+                    <p className="text-slate-500 text-sm mt-1">Submissions from the Go West Lands ads appear here on a booked Zoom.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {boardLeadsMm.map((l) => renderLeadCard(l))}
+                  </div>
+                )}
+              </div>
             </div>
           );
         })()}
