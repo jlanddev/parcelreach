@@ -15,6 +15,7 @@ export default function MarketplaceSignupPage() {
     organizationName: '',
     fullName: '',
     email: '',
+    phone: '',
     password: '',
     confirmPassword: ''
   });
@@ -72,7 +73,8 @@ export default function MarketplaceSignupPage() {
           emailRedirectTo: `${window.location.origin}/dashboard`,
           data: {
             full_name: formData.fullName,
-            organization_name: formData.organizationName
+            organization_name: formData.organizationName,
+            phone: formData.phone
           }
         }
       });
@@ -87,6 +89,7 @@ export default function MarketplaceSignupPage() {
           id: authData.user.id,
           email: formData.email,
           full_name: formData.fullName,
+          phone: formData.phone,
           created_at: new Date().toISOString()
         }], {
           onConflict: 'id'
@@ -216,6 +219,19 @@ export default function MarketplaceSignupPage() {
               onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
               className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-blue-500 transition-colors"
               placeholder="you@example.com"
+            />
+          </div>
+
+          {/* Phone */}
+          <div>
+            <label className="block text-sm font-semibold text-slate-300 mb-2">Phone Number</label>
+            <input
+              type="tel"
+              required
+              value={formData.phone}
+              onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
+              className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-blue-500 transition-colors"
+              placeholder="(555) 123-4567"
             />
           </div>
 
