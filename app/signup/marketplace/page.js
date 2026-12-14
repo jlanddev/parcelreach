@@ -172,8 +172,7 @@ export default function MarketplaceSignupPage() {
             height={130}
             className="mx-auto"
           />
-          <h2 className="text-2xl font-bold text-white mt-4 mb-2">Join the Marketplace</h2>
-          <p className="text-slate-400 text-sm">Pay-per-lead pricing • Buy only what you need</p>
+          <h2 className="text-2xl font-bold text-white mt-4 mb-2">Turn on a real deal pipeline today</h2>
         </div>
 
         {error && (
@@ -290,7 +289,7 @@ export default function MarketplaceSignupPage() {
             disabled={loading || passwordStrength < 40}
             className="w-full bg-gradient-to-r from-blue-600 to-blue-500 text-white py-3 rounded-lg font-semibold hover:from-blue-500 hover:to-blue-400 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {loading ? 'Creating Account...' : 'Create Marketplace Account'}
+            {loading ? 'Creating Account...' : 'Create Account'}
           </button>
         </form>
 
