@@ -1377,9 +1377,28 @@ export default function LandLeadsAdminPage() {
   // last seen, and WHAT changed (new lead / new message / reached out / updated).
   const _up = (l) => (l.pipeline_status || l.status || '').toUpperCase();
   const _hasOffer = (l) => l.offer_amount != null && Number(l.offer_amount) !== 0;
+  // "Offer Ready" tab (internal key stays 'offer-curated' to reuse all wiring):
+  // a RECENT lead that has an offer ready to present (a partner sent back a $ number
+  // OR an amount was entered) and still needs an appointment set. Bounded to the last
+  // ~10 days so the tab is just last week + the weekend, not the whole offer backlog.
+  const OFFER_READY_WINDOW_MS = 10 * 86400000;
+  const _hasAnyOffer = (l) =>
+    (l.offer_amount != null && Number(l.offer_amount) !== 0) ||
+    (l.partner_offer_amount != null && Number(l.partner_offer_amount) !== 0);
+  const isOfferReady = (l) => {
+    if ((l.status || '').toLowerCase() === 'archived') return false;
+    const s = _up(l);
+    // Deals already past the offer step, or terminal, never show in Offer Ready.
+    if (['OFFER_SENT', 'NEGOTIATING', 'AGREEMENT_SENT', 'UNDER_CONTRACT', 'CLOSED', 'LOST', 'FOLLOW_UP', 'NURTURE', 'DEAD', 'WE_PASSED'].includes(s)) return false;
+    // Appointment already set/booked -> it lives in Appointment Set, not here.
+    if (s === 'APPT_SET_FOR_JORDAN' || bookedLeadIds.has(l.id)) return false;
+    const early = ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP'];
+    if (!(s === 'OFFER_CURATED' || (_hasAnyOffer(l) && early.includes(s)))) return false;
+    const t = l.created_at ? new Date(l.created_at).getTime() : 0;
+    return t >= Date.now() - OFFER_READY_WINDOW_MS;
+  };
   // Each lead has exactly ONE home tab for notifications, so a notification never
-  // shows in two tabs at once. Offer Curated takes precedence over Inflow/Appt
-  // when a lead has an offer entered.
+  // shows in two tabs at once.
   const homeTab = (l) => {
     if ((l.status || '').toLowerCase() === 'archived') return 'archive';
     const s = _up(l);
@@ -1387,15 +1406,11 @@ export default function LandLeadsAdminPage() {
     if (s === 'FOLLOW_UP') return 'follow-up';
     if (['AGREEMENT_SENT', 'UNDER_CONTRACT', 'CLOSED'].includes(s)) return 'agreement-sent';
     if (['OFFER_SENT', 'NEGOTIATING'].includes(s)) return 'offer-made';
-    // A lead explicitly in OFFER_CURATED always counts as Offer Curated (even with
-    // no dollar amount yet); earlier stages only when an offer amount is filled in.
-    if (s === 'OFFER_CURATED') return 'offer-curated';
-    const early = ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP'];
-    if (_hasOffer(l) && [...early, 'APPT_SET_FOR_JORDAN'].includes(s)) return 'offer-curated';
+    // A real pending appointment / APPT status belongs in Appointment Set.
     if (s === 'APPT_SET_FOR_JORDAN') return 'appointment-set';
-    // A lead with a real pending appointment belongs in Appointment Set even if its
-    // status was never moved off NEW/CONTACTING (the booking is the source of truth).
     if (bookedLeadIds.has(l.id)) return 'appointment-set';
+    // Recent lead with an offer ready and no appointment yet -> Offer Ready.
+    if (isOfferReady(l)) return 'offer-curated';
     return 'ppc-inflow';
   };
   // Furthest-stage rank for a lead (higher = deeper in the pipeline).
@@ -1425,7 +1440,7 @@ export default function LandLeadsAdminPage() {
   // lead that changed reads "Appointment scheduled", not "We reached out").
   const STAGE_EVENT = {
     'appointment-set': { kind: 'Appointment scheduled', color: 'text-green-300', dot: 'bg-green-400' },
-    'offer-curated': { kind: 'Offer curated', color: 'text-amber-300', dot: 'bg-amber-400' },
+    'offer-curated': { kind: 'Offer ready', color: 'text-amber-300', dot: 'bg-amber-400' },
     'offer-made': { kind: 'Offer made', color: 'text-purple-300', dot: 'bg-purple-400' },
     'agreement-sent': { kind: 'Contract signed', color: 'text-emerald-300', dot: 'bg-emerald-400' },
     'follow-up': { kind: 'Moved to follow-up', color: 'text-rose-300', dot: 'bg-rose-400' },
@@ -1436,7 +1451,7 @@ export default function LandLeadsAdminPage() {
   const TAB_NEW_LABEL = {
     'ppc-inflow': { kind: 'New lead', color: 'text-emerald-300', dot: 'bg-emerald-400' },
     'appointment-set': { kind: 'New appointment', color: 'text-green-300', dot: 'bg-green-400' },
-    'offer-curated': { kind: 'Offer curated', color: 'text-amber-300', dot: 'bg-amber-400' },
+    'offer-curated': { kind: 'Offer ready', color: 'text-amber-300', dot: 'bg-amber-400' },
     'offer-made': { kind: 'Offer made', color: 'text-purple-300', dot: 'bg-purple-400' },
     'agreement-sent': { kind: 'Contract', color: 'text-emerald-300', dot: 'bg-emerald-400' },
   };
@@ -5898,19 +5913,19 @@ export default function LandLeadsAdminPage() {
           {(() => {
             // Four left-to-right pipeline stages up front; everything else lives in
             // the "More" overflow menu so the board stays clean.
-            const MAIN_TABS = ['ppc-inflow', 'appointment-set', 'offer-curated', 'offer-made', 'agreement-sent', 'campaigns', 'dispo-center'];
+            const MAIN_TABS = ['ppc-inflow', 'offer-curated', 'appointment-set', 'offer-made', 'agreement-sent', 'campaigns', 'dispo-center'];
             const hasOffer = (l) => l.offer_amount != null && Number(l.offer_amount) !== 0;
             const overflow = isAdmin
               ? ['vbb-queue', 'shared-calendar', 'follow-up', 'lost', 'activity-log', 'organizations', 'subdivision-inflow', 'all-leads', 'unassigned', 'archive', 'create-lead', 'export', 'session-analytics', 'partners', 'om-search', 'investors', 'changelog']
               : ['shared-calendar', 'follow-up', 'lost', 'subdivision-inflow', 'all-leads', 'investors'];
             const up = (l) => (l.pipeline_status || l.status || '').toUpperCase();
-            const labelFor = (tab) => tab === 'dispo-center' ? 'Dispo Center' : tab === 'vbb-queue' ? 'Google Upload Queue' : tab === 'needs-touch' ? 'Needs a Touch' : tab === 'ppc-inflow' ? 'PPC Inflow' : tab === 'appointment-set' ? 'Mapped & Appointment Set' : tab === 'offer-curated' ? 'Offer Curated' : tab === 'offer-made' ? 'Offer Made' : tab === 'agreement-sent' ? 'Signed Contracts' : tab === 'om-search' ? 'OM Search' : tab === 'changelog' ? 'Change Log' : tab === 'campaigns' ? 'Follow-Up Campaigns' : tab === 'shared-calendar' ? 'Shared Calendar' : tab === 'activity-log' ? 'Activity Log' : tab === 'session-analytics' ? 'Session Analytics' : tab === 'subdivision-inflow' ? 'Subdivision Inflow' : tab === 'archive' ? 'Archive' : tab === 'export' ? 'Export CSV' : tab === 'follow-up' ? 'Follow-Up' : tab === 'lost' ? 'Lost' : tab === 'partners' ? 'Partners' : tab === 'investors' ? 'Mastermind' : tab === 'organizations' ? 'Organizations' : tab === 'unassigned' ? 'Unassigned' : tab === 'create-lead' ? 'Create Lead' : tab === 'all-leads' ? 'All Leads' : tab.replace('-', ' ');
+            const labelFor = (tab) => tab === 'dispo-center' ? 'Dispo Center' : tab === 'vbb-queue' ? 'Google Upload Queue' : tab === 'needs-touch' ? 'Needs a Touch' : tab === 'ppc-inflow' ? 'PPC Inflow' : tab === 'appointment-set' ? 'Mapped & Appointment Set' : tab === 'offer-curated' ? 'Offer Ready' : tab === 'offer-made' ? 'Offer Made' : tab === 'agreement-sent' ? 'Signed Contracts' : tab === 'om-search' ? 'OM Search' : tab === 'changelog' ? 'Change Log' : tab === 'campaigns' ? 'Follow-Up Campaigns' : tab === 'shared-calendar' ? 'Shared Calendar' : tab === 'activity-log' ? 'Activity Log' : tab === 'session-analytics' ? 'Session Analytics' : tab === 'subdivision-inflow' ? 'Subdivision Inflow' : tab === 'archive' ? 'Archive' : tab === 'export' ? 'Export CSV' : tab === 'follow-up' ? 'Follow-Up' : tab === 'lost' ? 'Lost' : tab === 'partners' ? 'Partners' : tab === 'investors' ? 'Mastermind' : tab === 'organizations' ? 'Organizations' : tab === 'unassigned' ? 'Unassigned' : tab === 'create-lead' ? 'Create Lead' : tab === 'all-leads' ? 'All Leads' : tab.replace('-', ' ');
             const countFor = (tab) => {
               if (tab === 'needs-touch') { const n = needsTouchLeads().length; return n ? ` (${n})` : ''; }
               if (tab === 'unassigned') return ` (${unassignedLeads.length})`;
               if (tab === 'ppc-inflow') return ` (${allLeads.filter(l => ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP', 'OFFER_CURATED'].includes(up(l)) && l.status !== 'archived' && !inCampaign(l) && (inflowDays <= 0 || (l.created_at && new Date(l.created_at).getTime() >= Date.now() - inflowDays * 86400000))).length})`;
               if (tab === 'appointment-set') return ` (${(scheduledTasks || []).filter(t => t.task_type === 'meeting').length})`;
-              if (tab === 'offer-curated') return ` (${allLeads.filter(l => hasOffer(l) && ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP', 'OFFER_CURATED', 'APPT_SET_FOR_JORDAN'].includes(up(l)) && l.status !== 'archived').length})`;
+              if (tab === 'offer-curated') return ` (${allLeads.filter(l => isOfferReady(l)).length})`;
               if (tab === 'offer-made') return ` (${allLeads.filter(l => ['OFFER_SENT', 'NEGOTIATING'].includes(up(l))).length})`;
               if (tab === 'agreement-sent') return ` (${allLeads.filter(l => ['AGREEMENT_SENT', 'UNDER_CONTRACT', 'CLOSED'].includes(up(l))).length})`;
               if (tab === 'follow-up') return ` (${allLeads.filter(l => up(l) === 'FOLLOW_UP').length})`;
@@ -5944,7 +5959,7 @@ export default function LandLeadsAdminPage() {
               <>
                 <div className="flex items-center gap-2 overflow-x-auto flex-1 min-w-0">
                 {MAIN_TABS.map((tab, i) => {
-                  const PIPELINE = ['ppc-inflow', 'appointment-set', 'offer-curated', 'offer-made', 'agreement-sent'];
+                  const PIPELINE = ['ppc-inflow', 'offer-curated', 'appointment-set', 'offer-made', 'agreement-sent'];
                   const chevron = PIPELINE.includes(tab) && PIPELINE.includes(MAIN_TABS[i - 1]);
                   const divider = tab === 'campaigns' || tab === 'dispo-center';
                   return (
@@ -7409,7 +7424,7 @@ export default function LandLeadsAdminPage() {
             <CampaignsPanel leads={allLeads} currentUserId={currentUserId} renderLeadCard={renderLeadCard} scheduledTasks={scheduledTasks} onOpenLead={navigateToLeadCard} onManageReminders={() => setReminderOpen(true)} onEditTourMessages={() => setTourMsgOpen(true)} stages={PIPELINE_STATUSES} stageGroups={[
               { key: 'ppc-inflow', label: 'PPC Inflow', statuses: ['NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP'] },
               { key: 'appointment-set', label: 'Mapped & Appointment Set', statuses: ['APPT_SET_FOR_JORDAN'] },
-              { key: 'offer-curated', label: 'Offer Curated', statuses: ['OFFER_CURATED'] },
+              { key: 'offer-curated', label: 'Offer Ready', statuses: ['OFFER_CURATED'] },
               { key: 'offer-made', label: 'Offer Made', statuses: ['OFFER_SENT', 'NEGOTIATING'] },
               { key: 'nurture', label: 'Nurture', statuses: ['NURTURE'] },
             ]} />
@@ -7645,8 +7660,8 @@ export default function LandLeadsAdminPage() {
         {['offer-curated', 'offer-made', 'agreement-sent', 'signed-contract', 'closed-deal', 'follow-up', 'lost'].includes(activeTab) && (() => {
           const bucketConfig = {
             'offer-curated': {
-              title: 'Offer Curated',
-              subtitle: 'Every lead with an offer entered.',
+              title: 'Offer Ready',
+              subtitle: 'Last week + weekend leads with an offer ready. Set the appointment with their number.',
               statuses: ['OFFER_CURATED'],
               accent: 'amber',
             },
@@ -7720,15 +7735,10 @@ export default function LandLeadsAdminPage() {
           const bucketIsCrossover = cfg.statuses.every(s => SUBDIV_CROSSOVER.includes(s));
           const bucketAll = boardLeads.filter(l => {
             const s = (l.pipeline_status || l.status || '').toUpperCase();
-            // Offer Curated shows: (a) any lead explicitly moved to OFFER_CURATED
-            // status, even before a dollar amount is entered — so a deal you drag
-            // here never disappears — PLUS (b) any earlier-stage lead that already
-            // has an offer amount filled in (the offer itself promotes it here).
+            // Offer Ready: recent lead (last ~10 days) with an offer ready to present
+            // (partner $ or entered amount) that still needs an appointment set.
             if (activeTab === 'offer-curated') {
-              if (l.status === 'archived') return false;
-              const hasOffer = l.offer_amount != null && Number(l.offer_amount) !== 0;
-              return s === 'OFFER_CURATED'
-                || (hasOffer && ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP', 'APPT_SET_FOR_JORDAN'].includes(s));
+              return isOfferReady(l);
             }
             // Appointment Set shows anyone with the APPT_SET status OR a real pending
             // appointment on the calendar (so a booked lead whose status still says
