@@ -53,7 +53,9 @@ export default function MarketplaceLanding() {
         .pr-link { position:relative; }
         .pr-link::after { content:""; position:absolute; left:0; right:0; bottom:-3px; height:1px; background:var(--blue2); transform:scaleX(0); transform-origin:left; transition:transform .25s ease; }
         .pr-link:hover::after { transform:scaleX(1); }
-        @media (max-width:860px){ .pr-hero{grid-template-columns:1fr !important} .pr-anchor{grid-template-columns:1fr !important} .pr-disp-xl{font-size:44px !important} }
+        .pr-step-inner{display:grid;grid-template-columns:1fr;gap:28px;align-items:center}
+        .pr-step-inner.has-img{grid-template-columns:1fr 300px}
+        @media (max-width:860px){ .pr-hero{grid-template-columns:1fr !important} .pr-anchor{grid-template-columns:1fr !important} .pr-disp-xl{font-size:44px !important} .pr-step-inner.has-img{grid-template-columns:1fr !important} }
       `}</style>
 
       <div className="pr-root" style={{ minHeight: '100vh' }}>
@@ -85,7 +87,7 @@ export default function MarketplaceLanding() {
                 </p>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginTop: 30, flexWrap: 'wrap' }}>
                   <Link href={JOIN} className="pr-cta pr-disp" style={{ color: '#fff', fontWeight: 700, fontSize: 17, padding: '16px 26px', borderRadius: 12, textDecoration: 'none', letterSpacing: '-0.01em' }}>
-                    Get Instant Map &amp; CRM Access &middot; $497/mo
+                    Get Instant Map &amp; CRM Access
                   </Link>
                   <a href="#how" className="pr-link" style={{ color: 'var(--ink)', fontSize: 16, fontWeight: 600, textDecoration: 'none' }}>See how it works</a>
                 </div>
@@ -173,7 +175,7 @@ export default function MarketplaceLanding() {
               ].map(([n, h, b, img], i) => (
                 <div key={n} style={{ display: 'grid', gridTemplateColumns: '58px 1fr', gap: 22, padding: '26px 0', borderTop: i === 0 ? 'none' : '1px solid var(--line)' }}>
                   <div className="pr-disp" style={{ fontSize: 30, fontWeight: 800, color: 'var(--blue2)', fontVariantNumeric: 'tabular-nums' }}>{n}</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: img ? '1fr 300px' : '1fr', gap: 28, alignItems: 'center' }}>
+                  <div className={`pr-step-inner${img ? ' has-img' : ''}`}>
                     <div>
                       <h3 className="pr-disp" style={{ fontSize: 23, fontWeight: 700, color: 'var(--ink)', marginBottom: 8 }}>{h}</h3>
                       <p style={{ color: 'var(--muted)', fontSize: 16, lineHeight: 1.55, maxWidth: 520 }}>{b}</p>
@@ -217,7 +219,7 @@ export default function MarketplaceLanding() {
                     </li>
                   ))}
                 </ul>
-                <Link href={JOIN} className="pr-cta pr-disp" style={{ display: 'block', textAlign: 'center', marginTop: 26, color: '#fff', fontWeight: 700, fontSize: 16, padding: '14px', borderRadius: 11, textDecoration: 'none' }}>Claim a seat &middot; $497/mo</Link>
+                <Link href={JOIN} className="pr-cta pr-disp" style={{ display: 'block', textAlign: 'center', marginTop: 26, color: '#fff', fontWeight: 700, fontSize: 16, padding: '14px', borderRadius: 11, textDecoration: 'none' }}>Claim Your Seat</Link>
               </div>
             </div>
           </div>
@@ -260,7 +262,7 @@ export default function MarketplaceLanding() {
               Membership is strictly capped at 10 operators, with 7 grandfathered seats reserved for our private partners and 3 spots currently open for the foreseeable future.
             </p>
             <Link href={JOIN} className="pr-cta pr-disp" style={{ display: 'inline-block', marginTop: 30, color: '#fff', fontWeight: 700, fontSize: 18, padding: '17px 34px', borderRadius: 12, textDecoration: 'none' }}>
-              Start Using ParcelReach &middot; $497/mo
+              Start Using ParcelReach
             </Link>
           </div>
         </section>
