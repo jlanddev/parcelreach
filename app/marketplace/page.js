@@ -65,7 +65,7 @@ export default function MarketplaceLanding() {
 
           {/* NAV */}
           <nav style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 0' }}>
-            <Image src="/parcelreach-logo.png" alt="ParcelReach" width={500} height={167} priority style={{ height: 56, width: 'auto' }} />
+            <Image src="/parcelreach-logo.png" alt="ParcelReach" width={500} height={167} priority style={{ height: 80, width: 'auto' }} />
             <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--muted)' }}>
                 <span style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--signal)', boxShadow: '0 0 10px var(--signal)' }} />
@@ -317,7 +317,7 @@ export default function MarketplaceLanding() {
         {/* FOOTER */}
         <footer style={{ borderTop: '1px solid var(--line)', padding: '30px 0 48px' }}>
           <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 22px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-            <Image src="/parcelreach-logo.png" alt="ParcelReach" width={400} height={133} style={{ height: 44, width: 'auto' }} />
+            <Image src="/parcelreach-logo.png" alt="ParcelReach" width={400} height={133} style={{ height: 56, width: 'auto' }} />
             <div style={{ display: 'flex', gap: 22, fontSize: 13.5 }}>
               <Link href="/privacy-policy" className="pr-link" style={{ color: 'var(--muted)', textDecoration: 'none' }}>Privacy</Link>
               <Link href="/terms-of-use" className="pr-link" style={{ color: 'var(--muted)', textDecoration: 'none' }}>Terms</Link>
