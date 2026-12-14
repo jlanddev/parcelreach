@@ -18,6 +18,7 @@ function MonthlySignupContent() {
     organizationName: '',
     fullName: '',
     email: '',
+    phone: '',
     password: '',
     confirmPassword: ''
   });
@@ -102,7 +103,8 @@ function MonthlySignupContent() {
           emailRedirectTo: `${window.location.origin}/dashboard`,
           data: {
             full_name: formData.fullName,
-            organization_name: formData.organizationName
+            organization_name: formData.organizationName,
+            phone: formData.phone
           }
         }
       });
@@ -117,6 +119,7 @@ function MonthlySignupContent() {
           id: authData.user.id,
           email: formData.email,
           full_name: formData.fullName,
+          phone: formData.phone,
           created_at: new Date().toISOString()
         }], {
           onConflict: 'id'
@@ -277,6 +280,19 @@ function MonthlySignupContent() {
             {invitation && (
               <p className="text-xs text-slate-400 mt-1">This email was invited to the team</p>
             )}
+          </div>
+
+          {/* Phone */}
+          <div>
+            <label className="block text-sm font-semibold text-slate-300 mb-2">Phone Number</label>
+            <input
+              type="tel"
+              required
+              value={formData.phone}
+              onChange={(e) => setFormData(prev => ({ ...prev, phone: e.target.value }))}
+              className="w-full px-4 py-3 bg-slate-900 border border-slate-700 rounded-lg text-white"
+              placeholder="(555) 123-4567"
+            />
           </div>
 
           {/* Password */}

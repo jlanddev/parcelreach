@@ -120,10 +120,10 @@ export default function MarketplaceLanding() {
                   <div style={{ position: 'relative' }}>
                     <Image src="/dash-map.png" alt="Live motivated seller map" width={1269} height={952} priority style={{ width: '100%', height: 'auto', display: 'block' }} />
                     {[['24%', '52%'], ['73%', '40%'], ['55%', '66%'], ['86%', '58%'], ['38%', '46%']].map(([l, t], i) => (
-                      <span key={i} style={{ position: 'absolute', left: l, top: t }}>
-                        <span style={{ display: 'block', width: 10, height: 10, borderRadius: 99, background: 'var(--signal)', boxShadow: '0 0 10px rgba(245,165,36,.9)' }} />
-                        <span style={{ position: 'absolute', inset: 0, width: 10, height: 10, borderRadius: 99, background: 'var(--signal)', animation: `prPing 2.8s ease-out ${i * 0.45}s infinite` }} />
-                      </span>
+                      <svg key={i} width="19" height="25" viewBox="0 0 24 32" style={{ position: 'absolute', left: l, top: t, transform: 'translate(-50%,-100%)', filter: 'drop-shadow(0 4px 5px rgba(0,0,0,.55))' }}>
+                        <path d="M12 0C5.37 0 0 5.37 0 12c0 8.4 10.5 18.6 11.2 19.3a1.1 1.1 0 0 0 1.6 0C13.5 30.6 24 20.4 24 12 24 5.37 18.63 0 12 0z" fill="var(--signal)" />
+                        <circle cx="12" cy="12" r="4.4" fill="#2a1c05" />
+                      </svg>
                     ))}
                     {/* recent pings feed */}
                     <div style={{ position: 'absolute', right: 12, bottom: 12, width: 210, maxWidth: '58%', borderRadius: 12, border: '1px solid var(--line2)', background: 'rgba(10,15,26,.82)', backdropFilter: 'blur(6px)', overflow: 'hidden' }}>
@@ -168,7 +168,7 @@ export default function MarketplaceLanding() {
           <div style={{ maxWidth: 1060, margin: '0 auto', padding: '0 22px' }}>
             <h2 className="pr-disp" style={{ fontSize: 40, fontWeight: 800, color: 'var(--ink)', marginBottom: 14 }}>From ping to pipeline.</h2>
             <p style={{ color: 'var(--muted)', fontSize: 18, lineHeight: 1.6, marginBottom: 22, maxWidth: 700 }}>
-              We&apos;ve spent hundreds of thousands of dollars curating the most highly curated leads in the land industry. All the hard work is done on our end and hand-delivered straight to your map and CRM.
+              We&apos;ve spent hundreds of thousands of dollars filtering and qualifying the highest-intent leads in the land industry. All the hard work is done on our end and hand-delivered straight to your map and CRM.
             </p>
             <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap', marginBottom: 52 }}>
               <span style={{ fontSize: 12.5, color: 'var(--faint)', textTransform: 'uppercase', letterSpacing: '0.12em', marginRight: 4 }}>Backbone for firms doing</span>
@@ -283,7 +283,7 @@ export default function MarketplaceLanding() {
               <Link href="/refund-policy" className="pr-link" style={{ color: 'var(--muted)', textDecoration: 'none' }}>Refund</Link>
             </div>
           </div>
-          <div style={{ maxWidth: 1200, margin: '0 auto', padding: '22px 22px 0', color: 'var(--faint)', fontSize: 12.5, borderTop: '1px solid var(--line)', marginTop: 24 }}>&copy; 2025 ParcelReach. All rights reserved.</div>
+          <div style={{ maxWidth: 1200, margin: '0 auto', padding: '22px 22px 0', color: 'var(--faint)', fontSize: 12.5, borderTop: '1px solid var(--line)', marginTop: 24 }}>&copy; 2026 ParcelReach. All rights reserved.</div>
         </footer>
       </div>
     </>
