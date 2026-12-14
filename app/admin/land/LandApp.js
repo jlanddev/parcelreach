@@ -322,8 +322,15 @@ export default function LandLeadsAdminPage() {
   const [currentUserName, setCurrentUserName] = useState('');
   const [adminUserId, setAdminUserId] = useState(null); // Jordan's user id, used to route APPT_SET_FOR_JORDAN tasks
   const [acquisitionManagerId, setAcquisitionManagerId] = useState(null); // Anthony's user id, used to push leads to his queue
+  const [tjUserId, setTjUserId] = useState(null); // TJ's user id (Go West / Mastermind closer)
   const isAdmin = currentUserRole === 'admin';
   const isAcquisitionManager = currentUserRole === 'acquisition_manager';
+  // Anthony is the seller-side acquisition manager (lead queue + seller appts).
+  const isAnthony = !!acquisitionManagerId && currentUserId === acquisitionManagerId;
+  // Who may see the WHOLE seller appointment calendar: admins (Jordan) + Anthony.
+  // A Go West closer like TJ is NOT included, so the seller calendar stays blank
+  // for him (he works the Mastermind Zoom calendar instead).
+  const canSeeAllSellerAppts = isAdmin || isAnthony;
   // Restricted partner: sees ONLY the OM Search tool (no pipeline, no lead data).
   // Gated by email allowlist (or the optional 'om_search' role).
   const isOmSearchOnly = currentUserRole === 'om_search' || isOmSearchEmail(currentUserEmail);
@@ -1669,6 +1676,7 @@ export default function LandLeadsAdminPage() {
   const [apptTime, setApptTime] = useState('');
   const [apptNote, setApptNote] = useState('');
   const [apptTz, setApptTz] = useState('America/Chicago'); // seller's timezone, required
+  const [apptAssignee, setApptAssignee] = useState(''); // who the appointment is for; '' = default (Jordan), '__everyone__' = shared
   const [apptSaving, setApptSaving] = useState(false);
   // Block off personal time (e.g. engineering meeting) so no appt can be booked over it.
   const [blockModalOpen, setBlockModalOpen] = useState(false);
@@ -1788,6 +1796,8 @@ export default function LandLeadsAdminPage() {
   const rescheduleAppt = (task) => {
     setApptModalLeadId(task.lead_id);
     setApptDate(''); setApptTime('');
+    // Default the picker to whoever the appointment is currently for.
+    setApptAssignee(task.assigned_to == null ? '__everyone__' : (task.assigned_to === adminUserId ? '' : task.assigned_to));
     setApptModalOpen(true);
   };
   const noShowAppt = async (task) => {
@@ -2634,13 +2644,27 @@ export default function LandLeadsAdminPage() {
         .limit(1);
       if (admins?.[0]) setAdminUserId(admins[0].id);
 
-      // Find Anthony (acquisition manager) so admin can push leads to his queue
-      const { data: ams } = await supabase
-        .from('users')
-        .select('id')
-        .eq('role', 'acquisition_manager')
-        .limit(1);
-      if (ams?.[0]) setAcquisitionManagerId(ams[0].id);
+      // Find Anthony (the SELLER-side acquisition manager) so admin can push
+      // leads to his queue and so the seller appointment calendar scopes to him.
+      // Resolve by his email first (there is now a second acquisition_manager,
+      // TJ, so an unordered limit(1) is ambiguous); fall back to the first AM.
+      let anthonyId = null;
+      try {
+        const { data: a } = await supabase.from('users').select('id').eq('email', 'darwinantonio.guerrerorodriguez@gmail.com').maybeSingle();
+        anthonyId = a?.id || null;
+      } catch {}
+      if (!anthonyId) {
+        const { data: ams } = await supabase.from('users').select('id').eq('role', 'acquisition_manager').limit(1);
+        anthonyId = ams?.[0]?.id || null;
+      }
+      if (anthonyId) setAcquisitionManagerId(anthonyId);
+
+      // Find TJ (Go West / Mastermind closer) so appointments can be assigned to
+      // him and his Zoom calendar routing stays correct.
+      try {
+        const { data: tj } = await supabase.from('users').select('id').eq('email', 'tj.pelzel@yahoo.com').maybeSingle();
+        if (tj?.id) setTjUserId(tj.id);
+      } catch {}
     };
 
     checkAdminAccess();
@@ -2836,6 +2860,7 @@ export default function LandLeadsAdminPage() {
       setApptDate(tomorrow.toISOString().split('T')[0]);
       setApptTime('10:00');
       setApptNote('');
+      setApptAssignee('');
       setApptModalOpen(true);
       return;
     }
@@ -3214,11 +3239,21 @@ export default function LandLeadsAdminPage() {
       const leadName = lead?.full_name || lead?.name || 'Lead';
       const dueAt = zonedToUtcISO(apptDate, apptTime, apptTz);
 
-      // Keep at least 30 minutes between Jordan's appointments (and around any
-      // blocked-off time). Block the booking if it lands too close to another.
+      // Who the appointment is for. '' defaults to Jordan (the historical owner of
+      // every seller appt); '__everyone__' is a shared appt (no assignee) that
+      // shows on every team member's calendar.
+      const assignee = apptAssignee === '__everyone__' ? null : (apptAssignee || adminUserId);
+      const assigneeName = assignee === adminUserId ? 'Jordan'
+        : assignee === acquisitionManagerId ? 'Anthony'
+        : assignee === tjUserId ? 'TJ'
+        : assignee == null ? 'the team' : (usersById[assignee] || 'the team');
+
+      // Keep at least 30 minutes between THIS person's appointments (and around any
+      // blocked-off time they set). Spacing is per assignee, so Anthony's calendar
+      // no longer blocks Jordan's and vice versa.
       const newMs = new Date(dueAt).getTime();
       const conflict = (scheduledTasks || []).find(t =>
-        t.task_type === 'meeting' && t.status === 'pending' && t.assigned_to === adminUserId
+        t.task_type === 'meeting' && t.status === 'pending' && (t.assigned_to || null) === assignee
         && t.lead_id !== apptModalLeadId && Math.abs(new Date(t.due_at).getTime() - newMs) < 30 * 60000);
       if (conflict) {
         const ct = new Date(conflict.due_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -3227,9 +3262,9 @@ export default function LandLeadsAdminPage() {
         setApptSaving(false);
         return;
       }
-      // Reject if Jordan blocked that whole day off.
+      // Reject if that whole day is blocked off for this person.
       const apptDay = new Date(dueAt).toDateString();
-      const dayBlocked = (scheduledTasks || []).some(t => t.task_type === 'meeting' && t.status === 'pending' && t.assigned_to === adminUserId && (t.description || '').includes('allday') && new Date(t.due_at).toDateString() === apptDay);
+      const dayBlocked = (scheduledTasks || []).some(t => t.task_type === 'meeting' && t.status === 'pending' && (t.assigned_to || null) === assignee && (t.description || '').includes('allday') && new Date(t.due_at).toDateString() === apptDay);
       if (dayBlocked) { showToast('That day is blocked off. Pick another day.', 'error'); setApptSaving(false); return; }
 
       // Cancel any existing pending tasks for this lead so it stops appearing in the
@@ -3240,13 +3275,14 @@ export default function LandLeadsAdminPage() {
         .eq('status', 'pending');
       setScheduledTasks(prev => prev.filter(t => !(t.lead_id === apptModalLeadId && t.status === 'pending')));
 
+      const ownerId = assignee || adminUserId; // shared appts stay owned by Jordan
       const { data: newApptTask, error: taskErr } = await supabase.from('scheduled_tasks').insert({
         lead_id: apptModalLeadId,
-        assigned_to: adminUserId,
+        assigned_to: assignee,
         created_by: currentUserId,
         task_type: 'meeting',
         title: `Appointment with ${leadName}`,
-        description: `${apptNote || `Booked by ${currentUserName}`} · ${tzAbbr(apptTz)}`,
+        description: `${apptNote || `Booked by ${currentUserName}`}${assignee && assignee !== adminUserId ? ` · for ${assigneeName}` : ''} · ${tzAbbr(apptTz)}`,
         due_at: dueAt,
         priority: 'high',
         status: 'pending'
@@ -3262,7 +3298,7 @@ export default function LandLeadsAdminPage() {
         .update({
           status: 'appt_set_for_jordan',
           pipeline_status: 'APPT_SET_FOR_JORDAN',
-          current_owner_id: adminUserId,
+          current_owner_id: ownerId,
           last_activity_at: new Date().toISOString()
         })
         .eq('id', apptModalLeadId);
@@ -3271,7 +3307,7 @@ export default function LandLeadsAdminPage() {
           .from('leads')
           .update({
             status: 'appt_set_for_jordan',
-            current_owner_id: adminUserId,
+            current_owner_id: ownerId,
             last_activity_at: new Date().toISOString()
           })
           .eq('id', apptModalLeadId);
@@ -3281,14 +3317,14 @@ export default function LandLeadsAdminPage() {
 
       setRawLeads(prev => prev.map(l =>
         l.id === apptModalLeadId
-          ? { ...l, pipeline_status: 'APPT_SET_FOR_JORDAN', status: 'appt_set_for_jordan', current_owner_id: adminUserId }
+          ? { ...l, pipeline_status: 'APPT_SET_FOR_JORDAN', status: 'appt_set_for_jordan', current_owner_id: ownerId }
           : l
       ));
       if (selectedLead && selectedLead.id === apptModalLeadId) {
-        setSelectedLead(prev => ({ ...prev, pipeline_status: 'APPT_SET_FOR_JORDAN', status: 'appt_set_for_jordan', current_owner_id: adminUserId }));
+        setSelectedLead(prev => ({ ...prev, pipeline_status: 'APPT_SET_FOR_JORDAN', status: 'appt_set_for_jordan', current_owner_id: ownerId }));
       }
 
-      showToast(`Appt booked for Jordan on ${apptDate} ${apptTime} ${tzAbbr(apptTz)}`, 'success', leadName);
+      showToast(`Appt booked for ${assigneeName} on ${apptDate} ${apptTime} ${tzAbbr(apptTz)}`, 'success', leadName);
       setApptModalOpen(false);
       setApptModalLeadId(null);
     } catch (err) {
@@ -7446,10 +7482,12 @@ export default function LandLeadsAdminPage() {
 
         {/* MAPPED & APPOINTMENT SET, physician's-office month calendar */}
         {activeTab === 'appointment-set' && (() => {
-          // Admins see every appointment; a closer (TJ/Anthony) sees ONLY their
-          // own, never Jordan's. Seller appts route to Jordan, so TJ's view here
-          // stays clean until something is actually assigned to him.
-          const meetings = (scheduledTasks || []).filter(t => t.task_type === 'meeting').filter(t => isAdmin || t.assigned_to === currentUserId);
+          // Jordan (admin) and Anthony (the seller acquisition manager) see EVERY
+          // seller appointment. TJ (Go West closer) sees only ones assigned to him
+          // plus any shared ("Everyone") appointment, so his seller calendar stays
+          // blank until something is actually his. Shared appts (no assignee) show
+          // to everyone.
+          const meetings = (scheduledTasks || []).filter(t => t.task_type === 'meeting').filter(t => canSeeAllSellerAppts || t.assigned_to === currentUserId || !t.assigned_to);
           const byDay = {};
           meetings.forEach(t => { if (!t.due_at) return; const k = new Date(t.due_at).toDateString(); (byDay[k] = byDay[k] || []).push(t); });
           const first = new Date(calMonth.getFullYear(), calMonth.getMonth(), 1);
@@ -11373,7 +11411,7 @@ export default function LandLeadsAdminPage() {
             className="bg-slate-800 rounded-xl border border-slate-700 w-full max-w-md p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-lg font-bold text-white mb-1">Book Appointment for Jordan</h3>
+            <h3 className="text-lg font-bold text-white mb-1">Book Appointment</h3>
             <p className="text-sm text-slate-400 mb-4">
               {(() => {
                 const lead = allLeads.find(l => l.id === apptModalLeadId);
@@ -11403,6 +11441,23 @@ export default function LandLeadsAdminPage() {
               </div>
             </div>
 
+            {/* Who the appointment is for. Anyone can set one for another teammate
+                or share it with everyone. */}
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-slate-300 mb-2">Set appointment for</label>
+              <select
+                value={apptAssignee}
+                onChange={(e) => setApptAssignee(e.target.value)}
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"
+              >
+                <option value="">{adminUserId === currentUserId ? 'Me (Jordan)' : 'Jordan'}</option>
+                {acquisitionManagerId && <option value={acquisitionManagerId}>{acquisitionManagerId === currentUserId ? 'Me (Anthony)' : 'Anthony'}</option>}
+                {tjUserId && <option value={tjUserId}>{tjUserId === currentUserId ? 'Me (TJ)' : 'TJ'}</option>}
+                <option value="__everyone__">Everyone (shared)</option>
+              </select>
+              <p className="text-xs text-slate-500 mt-1">Shows on that person&apos;s calendar. &quot;Everyone&quot; shows on all calendars.</p>
+            </div>
+
             {/* Visual day grid: see the day, what's taken, click an open slot. */}
             <div className="mb-4">
               <label className="block text-sm font-medium text-slate-300 mb-2">Pick a time <span className="text-slate-500 font-normal">({tzAbbr(apptTz)})</span></label>
@@ -11410,12 +11465,15 @@ export default function LandLeadsAdminPage() {
                 <div className="text-sm text-slate-500 border border-dashed border-slate-700 rounded-lg px-3 py-4 text-center">Pick a date first to see open times.</div>
               ) : (() => {
                 // Existing meetings (appointments + blocks) on this date, in the seller's tz.
+                // Scope to the person the appt is being set for, so the grid shows
+                // exactly what the save will reject (spacing is per assignee).
+                const gridAssignee = apptAssignee === '__everyone__' ? null : (apptAssignee || adminUserId);
                 const fmtTz = (iso) => { try { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: apptTz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map(x => [x.type, x.value])); return { ymd: `${p.year}-${p.month}-${p.day}`, min: (p.hour === '24' ? 0 : Number(p.hour)) * 60 + Number(p.minute) }; } catch { return null; } };
                 const dayMeetings = (scheduledTasks || [])
-                  .filter(t => t.task_type === 'meeting' && t.status === 'pending' && t.due_at)
+                  .filter(t => t.task_type === 'meeting' && t.status === 'pending' && t.due_at && (t.assigned_to || null) === gridAssignee)
                   .map(t => { const f = fmtTz(t.due_at); return f && f.ymd === apptDate ? { min: f.min, isBlock: /^BLOCKED/i.test(t.title || ''), label: /^BLOCKED/i.test(t.title || '') ? 'Blocked' : (allLeads.find(l => l.id === t.lead_id)?.full_name || allLeads.find(l => l.id === t.lead_id)?.name || 'Appt') } : null; })
                   .filter(Boolean);
-                const wholeDayBlocked = (scheduledTasks || []).some(t => t.task_type === 'meeting' && t.status === 'pending' && /^BLOCKED/i.test(t.title || '') && (t.description || '').includes('allday') && (() => { const f = fmtTz(t.due_at); return f && f.ymd === apptDate; })());
+                const wholeDayBlocked = (scheduledTasks || []).some(t => t.task_type === 'meeting' && t.status === 'pending' && (t.assigned_to || null) === gridAssignee && /^BLOCKED/i.test(t.title || '') && (t.description || '').includes('allday') && (() => { const f = fmtTz(t.due_at); return f && f.ymd === apptDate; })());
                 const toHHMM = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
                 const to12 = (m) => { const h = Math.floor(m / 60), mm = m % 60; const ap = h >= 12 ? 'PM' : 'AM'; const h12 = h % 12 === 0 ? 12 : h % 12; return `${h12}:${String(mm).padStart(2, '0')} ${ap}`; };
                 const slots = [];
@@ -11448,12 +11506,12 @@ export default function LandLeadsAdminPage() {
             </div>
 
             <div className="mb-4">
-              <label className="block text-sm font-medium text-slate-300 mb-2">Note for Jordan (optional)</label>
+              <label className="block text-sm font-medium text-slate-300 mb-2">Note (optional)</label>
               <textarea
                 value={apptNote}
                 onChange={(e) => setApptNote(e.target.value)}
                 rows={3}
-                placeholder="What did the seller say? Any context Jordan needs?"
+                placeholder="What did the seller say? Any context for the appointment?"
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white text-sm"
               />
             </div>
@@ -11464,7 +11522,7 @@ export default function LandLeadsAdminPage() {
                 disabled={apptSaving}
                 className="flex-1 bg-purple-600 hover:bg-purple-700 disabled:bg-slate-700 text-white font-semibold py-2 px-4 rounded-lg"
               >
-                {apptSaving ? 'Booking...' : 'Book Appt & Send to Jordan'}
+                {apptSaving ? 'Booking...' : (apptAssignee === '__everyone__' ? 'Book Appt (shared)' : apptAssignee === acquisitionManagerId && apptAssignee ? 'Book Appt for Anthony' : apptAssignee === tjUserId && apptAssignee ? 'Book Appt for TJ' : 'Book Appt for Jordan')}
               </button>
               <button
                 onClick={() => setApptModalOpen(false)}
