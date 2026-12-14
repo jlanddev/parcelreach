@@ -40,8 +40,9 @@ export default function MarketplaceLanding() {
           <div className="relative max-w-7xl mx-auto px-3 sm:px-6 pt-10 sm:pt-16 lg:py-20">
             <div className="grid lg:grid-cols-2 gap-10 lg:gap-12 items-center">
               <div className="max-w-xl">
-                <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-[11px] sm:text-xs font-semibold tracking-wider text-blue-300 uppercase animate-fade-in-up">
-                  Live Motivated Seller Map and In-House CRM
+                <div className="flex items-center gap-3 animate-fade-in-up">
+                  <span className="h-px w-10 bg-blue-400/50" />
+                  <span className="text-[11px] sm:text-xs font-semibold tracking-[0.22em] uppercase text-slate-400">Live Motivated Seller Map &amp; In-House CRM</span>
                 </div>
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-bold leading-tight mt-4 mb-4 sm:mb-6 text-white animate-fade-in-up">
                   Access the Land Industry&apos;s First Live Motivated Seller Map.
