@@ -4,17 +4,14 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect } from 'react';
 
+const JOIN = '/signup/monthly';
+
 export default function MarketplaceLanding() {
-  // Track ViewContent on page load (for Facebook ads to this page)
   useEffect(() => {
     fetch('/api/fb-conversion', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        eventName: 'ViewContent',
-        contentName: 'ParcelReach Marketplace',
-        eventId: `vc_${Date.now()}`,
-      }),
+      body: JSON.stringify({ eventName: 'ViewContent', contentName: 'ParcelReach Marketplace', eventId: `vc_${Date.now()}` }),
     }).catch(() => {});
   }, []);
 
@@ -25,10 +22,12 @@ export default function MarketplaceLanding() {
         .animate-fade-in-up { animation: fadeInUp 0.8s ease-out forwards; }
         .animate-delay-100 { animation-delay: 0.1s; }
         .animate-delay-200 { animation-delay: 0.2s; }
+        @keyframes prPing { 0% { transform: scale(.6); opacity: .9; } 70% { transform: scale(2.4); opacity: 0; } 100% { opacity: 0; } }
+        @keyframes prScroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
       `}} />
 
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 font-sans">
-        {/* Navigation */}
+        {/* Nav */}
         <nav className="border-b border-slate-700">
           <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-4 flex justify-between items-center">
             <Image src="/parcelreach-logo.png" alt="ParcelReach" width={500} height={167} priority className="h-12 sm:h-20 lg:h-24 w-auto" />
@@ -38,30 +37,82 @@ export default function MarketplaceLanding() {
 
         {/* Hero */}
         <section className="relative overflow-x-clip">
-          <div className="relative max-w-7xl mx-auto px-3 sm:px-6 pt-10 sm:pt-16 lg:py-24">
+          <div className="relative max-w-7xl mx-auto px-3 sm:px-6 pt-10 sm:pt-16 lg:py-20">
             <div className="grid lg:grid-cols-2 gap-10 lg:gap-12 items-center">
               <div className="max-w-xl">
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-bold leading-tight mb-4 sm:mb-6 text-white animate-fade-in-up">
-                  Tap Into America&apos;s Most Proven Land Pipeline
+                <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-3 py-1.5 text-[11px] sm:text-xs font-semibold tracking-wider text-blue-300 uppercase animate-fade-in-up">
+                  Live Motivated Seller Map and In-House CRM
+                </div>
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-bold leading-tight mt-4 mb-4 sm:mb-6 text-white animate-fade-in-up">
+                  Access the Land Industry&apos;s First Live Motivated Seller Map.
                 </h1>
                 <p className="text-base sm:text-lg lg:text-xl text-slate-400 mb-6 sm:mb-8 leading-relaxed animate-fade-in-up animate-delay-100" style={{ opacity: 0 }}>
-                  Access our battle-tested PPC campaigns that have generated millions in land deals nationwide. Premium leads in premium locations, ready when you are.
+                  Real-time Google Search land sellers plotted on an interactive map, paired with our in-house acquisitions CRM. Inspect the area, acreage, and seller motivation, then click to unlock SMS-verified leads on demand.
                 </p>
                 <div className="animate-fade-in-up animate-delay-200 relative z-10" style={{ opacity: 0 }}>
                   <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-32 bg-blue-500/20 blur-[60px] rounded-full pointer-events-none" />
-                  <Link href="/signup/marketplace" className="relative inline-block w-full sm:w-auto text-center px-6 sm:px-10 py-4 sm:py-5 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-bold text-base sm:text-xl rounded-lg transition-all transform hover:scale-105 shadow-2xl shadow-blue-500/40">
-                    Browse the Marketplace
+                  <Link href={JOIN} className="relative inline-block w-full sm:w-auto text-center px-6 sm:px-9 py-4 sm:py-5 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-bold text-base sm:text-xl rounded-lg transition-all transform hover:scale-105 shadow-2xl shadow-blue-500/40">
+                    Get Instant Map &amp; CRM Access &middot; $497/mo
                   </Link>
+                  <p className="text-slate-500 text-xs sm:text-sm mt-4">Strictly capped at 10 active operators (7 grandfathered, 3 seats currently open).</p>
                 </div>
               </div>
 
-              {/* Hero visual: real dashboard map (no personal data) */}
+              {/* Live map visual */}
               <div className="relative">
                 <div className="relative rounded-xl overflow-hidden border-2 border-slate-600/50 shadow-2xl" style={{ transform: 'perspective(1800px) rotateY(-10deg) rotateX(2deg)' }}>
-                  <Image src="/dash-map.png" alt="ParcelReach deal map" width={1269} height={952} priority className="w-full h-auto" />
+                  <Image src="/dash-map.png" alt="Live motivated seller map" width={1269} height={952} priority className="w-full h-auto" />
+                  {/* animated pings */}
+                  {[['24%', '52%'], ['73%', '40%'], ['55%', '66%'], ['86%', '58%']].map(([l, t], i) => (
+                    <span key={i} className="absolute" style={{ left: l, top: t }}>
+                      <span className="block w-3 h-3 rounded-full bg-blue-400" />
+                      <span className="absolute inset-0 w-3 h-3 rounded-full bg-blue-400" style={{ animation: `prPing 2.6s ease-out ${i * 0.5}s infinite` }} />
+                    </span>
+                  ))}
                 </div>
                 <div className="absolute -inset-4 bg-blue-500/10 rounded-2xl blur-2xl -z-10" />
               </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Operator proof (PLACEHOLDER carousel - real logos/headshots/stats to be supplied) */}
+        <section className="py-12 sm:py-16 border-y border-slate-700 overflow-hidden">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 text-center">
+            <h2 className="text-xl sm:text-3xl font-bold text-white leading-snug">
+              Powered by the exact system generating multiple 7-figures for some of the industry&apos;s most seasoned land flippers and developers.
+            </h2>
+          </div>
+          <div className="mt-8 sm:mt-10 relative">
+            <div className="flex w-max" style={{ animation: 'prScroll 40s linear infinite' }}>
+              {[...Array(2)].flatMap((_, pass) => (
+                ['Partner Operator', 'Land Flipper', 'Development Group', 'Acquisitions Team', 'Dispo Partner', 'Land Fund'].map((label, i) => (
+                  <div key={`${pass}-${i}`} className="flex-shrink-0 mx-3 sm:mx-5 flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-800/60 px-5 sm:px-7 py-4">
+                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500/40 to-slate-600 flex items-center justify-center text-white font-bold text-sm">{label[0]}</div>
+                    <span className="text-slate-300 font-semibold whitespace-nowrap text-sm sm:text-base">{label}</span>
+                  </div>
+                ))
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* How It Works */}
+        <section className="py-12 sm:py-20 lg:py-24">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
+            <h2 className="text-2xl sm:text-4xl font-bold text-white text-center mb-10 sm:mb-16">How It Works</h2>
+            <div className="grid md:grid-cols-3 gap-5 sm:gap-8">
+              {[
+                ['1', 'Watch the Map Light Up', 'Every time a landowner searches Google to sell their property, a glowing ping drops on the map in seconds.'],
+                ['2', 'Check the Parcel Details', 'Inspect the general location, terrain, acreage, and motivation before you unlock.'],
+                ['3', 'Push Straight Into Your CRM', 'Click to unlock the seller’s SMS-verified phone number and APN directly into your built-in acquisitions pipeline. Capped at 3 buyers total per ping.'],
+              ].map(([n, h, b]) => (
+                <div key={n} className="relative p-6 sm:p-8 rounded-xl bg-gradient-to-b from-slate-800 to-slate-800/80 border border-slate-700 shadow-xl shadow-black/20">
+                  <div className="w-10 h-10 rounded-full bg-blue-500/20 text-blue-400 font-bold flex items-center justify-center mb-4">{n}</div>
+                  <h3 className="text-lg sm:text-xl font-bold text-white mb-2">{h}</h3>
+                  <p className="text-sm sm:text-base text-slate-400 leading-relaxed">{b}</p>
+                </div>
+              ))}
             </div>
           </div>
         </section>
@@ -72,7 +123,7 @@ export default function MarketplaceLanding() {
             <div className="text-center mb-10 sm:mb-14">
               <h2 className="text-2xl sm:text-4xl font-bold text-white mb-3">New Leads, Unlocked</h2>
               <p className="text-sm sm:text-lg text-slate-400 max-w-2xl mx-auto leading-relaxed">
-                Unlock a lead and the full record is yours: the owner, the exact parcel, the acreage and the exit. Fresh off our campaigns, ready to work.
+                Unlock a ping and the full record lands in your CRM: the owner, the exact parcel, the acreage and the exit. SMS-verified, ready to work.
               </p>
             </div>
             <div className="grid md:grid-cols-2 gap-6 lg:gap-10 items-start">
@@ -92,79 +143,41 @@ export default function MarketplaceLanding() {
           </div>
         </section>
 
-        {/* Stats */}
-        <section className="py-12 sm:py-20 lg:py-24 relative overflow-hidden border-t border-slate-700">
-          <div className="absolute inset-0 opacity-30" style={{ backgroundImage: 'url(/topo-bg.png)', backgroundSize: 'cover', backgroundPosition: 'center' }} />
-          <div className="absolute inset-0 bg-gradient-to-b from-slate-900/50 via-transparent to-slate-900/50" />
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
-            <h2 className="text-2xl sm:text-3xl lg:text-5xl font-bold text-white text-center mb-8 sm:mb-16">Premium Pipeline Performance</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-8 lg:gap-12">
+        {/* Included in membership */}
+        <section className="py-12 sm:py-20 lg:py-24 border-t border-slate-700 relative overflow-hidden">
+          <div className="absolute inset-0 opacity-25" style={{ backgroundImage: 'url(/topo-bg.png)', backgroundSize: 'cover', backgroundPosition: 'center' }} />
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 relative z-10">
+            <h2 className="text-2xl sm:text-4xl font-bold text-white text-center mb-10 sm:mb-14">Included in Your $497/mo Membership</h2>
+            <div className="grid sm:grid-cols-2 gap-5 sm:gap-6">
               {[
-                ['Highly Vetted Leads', 'Premium properties in premium locations with motivated sellers ready to transact.'],
-                ['1 in 10 Close Rate', 'Consistent results from our proven system.'],
-                ['8-10x ROI on Ad Spend', 'Years of optimization working for you from day one.'],
+                ['Live Motivated Seller Map', 'Real-time access to the exact nationwide Google PPC feed behind 70+ closed land deals this year, dropped simultaneously with zero cherry-picking.'],
+                ['In-House Acquisitions CRM', 'Manage your pipeline, automated follow-up texts and calls, offer tracking, and dispositions in one place. No extra CRM subscription needed.'],
+                ['No Agency Retainers', 'Skip $3,500/month ad management fees. Only fund your lead wallet when you want to unlock pings on the map.'],
+                ['SMS-Verified Data Guarantee', 'Every seller verifies their number by text before hitting the map. Bad number or listed on the MLS? Get an instant wallet credit.'],
               ].map(([h, b]) => (
-                <div key={h} className="relative text-center p-5 sm:p-8 rounded-xl bg-gradient-to-b from-slate-800 to-slate-800/80 border border-slate-700 shadow-xl shadow-black/20">
-                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-16 h-1 bg-gradient-to-r from-transparent via-blue-500 to-transparent rounded-full" />
-                  <h3 className="text-lg sm:text-2xl font-bold text-white mb-2 sm:mb-3">{h}</h3>
-                  <p className="text-sm sm:text-base text-slate-400 leading-relaxed">{b}</p>
+                <div key={h} className="p-6 rounded-xl bg-slate-800/70 border border-slate-700">
+                  <div className="flex items-start gap-3">
+                    <svg className="w-5 h-5 text-blue-400 mt-1 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                    <div>
+                      <h3 className="text-base sm:text-lg font-bold text-white mb-1.5">{h}</h3>
+                      <p className="text-sm text-slate-400 leading-relaxed">{b}</p>
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Your Dashboard, Your Deals */}
-        <section className="py-12 sm:py-20 lg:py-24 border-t border-slate-700">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6">
-            <div className="grid lg:grid-cols-2 gap-8 lg:gap-16 items-center">
-              <div className="order-2 lg:order-1">
-                <div className="rounded-xl sm:rounded-2xl overflow-hidden" style={{ background: 'rgba(20, 28, 40, 0.9)', border: '1px solid rgba(255, 255, 255, 0.1)', boxShadow: '0 25px 50px rgba(0, 0, 0, 0.5)' }}>
-                  <div className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-3 border-b border-white/5">
-                    <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full" style={{ background: '#ff5f57' }} />
-                    <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full" style={{ background: '#febc2e' }} />
-                    <div className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full" style={{ background: '#28c840' }} />
-                    <span className="ml-2 sm:ml-3 text-xs sm:text-sm text-slate-500">Available Deals</span>
-                  </div>
-                  <div className="p-3 sm:p-4">
-                    {[
-                      ['Hill County, Texas', '50 Acres - Rural Subdivision', '4 Tracts', 'bg-blue-500/20 text-blue-400'],
-                      ['Davidson County, TN', '3.3 Acres - Residential Dev', '33 Homes', 'bg-emerald-500/20 text-emerald-400'],
-                      ['Garfield County, MT', '28 Acres - Land Flip', 'Quick Turn', 'bg-purple-500/20 text-purple-400'],
-                    ].map(([loc, det, tag, tagc], i) => (
-                      <div key={loc}>
-                        {i > 0 && <div className="h-px my-2 sm:my-3" style={{ background: 'rgba(255,255,255,0.05)' }} />}
-                        <div className="flex items-center justify-between p-3 sm:p-4 rounded-lg border-l-2" style={{ borderColor: '#c9a962', background: 'rgba(255,255,255,0.03)' }}>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-white font-semibold text-sm sm:text-base">{loc}</p>
-                            <p className="text-slate-500 text-xs sm:text-sm truncate">{det}</p>
-                          </div>
-                          <div className="text-right ml-2 flex-shrink-0">
-                            <span className={`inline-block px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-xs font-medium ${tagc}`}>{tag}</span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="order-1 lg:order-2">
-                <h2 className="text-2xl sm:text-4xl lg:text-5xl font-bold text-white mb-4 sm:mb-8 leading-tight">Your Dashboard, Your Deals</h2>
-                <p className="text-sm sm:text-lg text-slate-400 leading-relaxed">
-                  Log into your dashboard and see exactly what&apos;s available. Fresh leads with timestamps, location details, acreage specs, and all the intel you need to move fast.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* CTA */}
-        <section className="py-12 sm:py-20 lg:py-24 border-t border-slate-700">
+        {/* Bottom CTA */}
+        <section className="py-14 sm:py-24 border-t border-slate-700">
           <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center">
-            <h2 className="text-2xl sm:text-4xl lg:text-5xl font-bold text-white mb-4 sm:mb-6">Ready to Access Premium Land Leads?</h2>
-            <p className="text-base sm:text-xl text-slate-400 mb-6 sm:mb-10">Create your marketplace account and unlock your first lead in minutes.</p>
-            <Link href="/signup/marketplace" className="inline-block w-full sm:w-auto px-6 sm:px-10 py-4 sm:py-5 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-bold text-base sm:text-xl rounded-lg transition-all transform hover:scale-105 shadow-lg">
-              Browse the Marketplace
+            <h2 className="text-2xl sm:text-4xl lg:text-5xl font-bold text-white mb-4 sm:mb-6">Built for Active Land Operators.</h2>
+            <p className="text-base sm:text-xl text-slate-400 mb-6 sm:mb-10 leading-relaxed">
+              Membership is strictly capped at 10 operators, with 7 grandfathered seats reserved for our private partners and 3 spots currently open for the foreseeable future.
+            </p>
+            <Link href={JOIN} className="inline-block w-full sm:w-auto px-6 sm:px-10 py-4 sm:py-5 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-bold text-base sm:text-xl rounded-lg transition-all transform hover:scale-105 shadow-lg">
+              Start Using ParcelReach &middot; $497/mo
             </Link>
           </div>
         </section>
