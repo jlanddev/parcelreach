@@ -107,7 +107,10 @@ export default function MarketplaceLanding() {
                 <div style={{ borderRadius: 18, overflow: 'hidden', border: '1px solid var(--line2)', background: 'var(--panel)', boxShadow: '0 40px 80px -30px rgba(0,0,0,.8), 0 2px 0 rgba(255,255,255,.03) inset' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '11px 15px', borderBottom: '1px solid var(--line)', background: 'var(--panel2)' }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }}>
-                      <span style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--good)', boxShadow: '0 0 10px var(--good)' }} />
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--good)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M4.93 4.93a10 10 0 0 0 0 14.14M19.07 4.93a10 10 0 0 1 0 14.14M7.76 7.76a6 6 0 0 0 0 8.48M16.24 7.76a6 6 0 0 1 0 8.48" />
+                        <circle cx="12" cy="12" r="1.7" fill="var(--good)" stroke="none" />
+                      </svg>
                       Seller map
                     </span>
                     <span style={{ fontSize: 11.5, color: 'var(--muted)', fontVariantNumeric: 'tabular-nums' }}>nationwide feed</span>
