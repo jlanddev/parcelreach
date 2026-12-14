@@ -203,35 +203,31 @@ export default function MarketplaceLanding() {
           </div>
         </section>
 
-        {/* PRICE ANCHOR */}
+        {/* MOAT */}
         <section style={{ borderTop: '1px solid var(--line)', padding: '84px 0', background: 'var(--bg2)' }}>
-          <div style={{ maxWidth: 1000, margin: '0 auto', padding: '0 22px' }}>
-            <h2 className="pr-disp" style={{ fontSize: 40, fontWeight: 800, color: 'var(--ink)', textAlign: 'center', marginBottom: 10 }}>Fire your lead agency.</h2>
-            <p style={{ color: 'var(--muted)', fontSize: 17, textAlign: 'center', marginBottom: 44 }}>Same pipeline. A fraction of the cost. None of the retainer.</p>
-            <div className="pr-anchor" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 22 }}>
-              <div style={{ borderRadius: 16, border: '1px solid var(--line)', background: 'var(--panel2)', padding: '30px 28px' }}>
-                <div style={{ fontSize: 13, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 14 }}>The agency way</div>
-                <div className="pr-disp" style={{ fontSize: 40, fontWeight: 800, color: 'var(--muted)', textDecoration: 'line-through', textDecorationColor: 'rgba(148,163,184,.5)' }}>$3,500<span style={{ fontSize: 18, fontWeight: 600 }}>/mo</span></div>
-                <ul style={{ listStyle: 'none', padding: 0, margin: '22px 0 0', display: 'grid', gap: 12 }}>
-                  {['Fixed monthly ad-management retainer', 'Leads shared across their whole roster', 'Long contracts, slow onboarding', 'No CRM, you pay for that too'].map((t) => (
-                    <li key={t} style={{ display: 'flex', gap: 10, color: 'var(--muted)', fontSize: 15 }}>
-                      <span style={{ color: '#64748b', flexShrink: 0 }}>&times;</span>{t}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div style={{ borderRadius: 16, border: '1px solid rgba(59,130,246,.45)', background: 'linear-gradient(180deg,rgba(59,130,246,.09),var(--panel))', padding: '30px 28px', position: 'relative' }}>
-                <div style={{ fontSize: 13, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--blue2)', marginBottom: 14 }}>ParcelReach</div>
-                <div className="pr-disp" style={{ fontSize: 40, fontWeight: 800, color: 'var(--ink)' }}>$497<span style={{ fontSize: 18, fontWeight: 600, color: 'var(--muted)' }}>/mo</span></div>
-                <ul style={{ listStyle: 'none', padding: 0, margin: '22px 0 0', display: 'grid', gap: 12 }}>
-                  {['Your own live motivated-seller map', 'Fund a wallet, unlock only what you want', 'In-house acquisitions CRM included', 'Capped at 3 buyers per ping, cancel anytime'].map((t) => (
-                    <li key={t} style={{ display: 'flex', gap: 10, color: 'var(--ink)', fontSize: 15 }}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--good)" strokeWidth="2.5" style={{ flexShrink: 0, marginTop: 1 }}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>{t}
-                    </li>
-                  ))}
-                </ul>
-                <Link href={JOIN} className="pr-cta pr-disp" style={{ display: 'block', textAlign: 'center', marginTop: 26, color: '#fff', fontWeight: 700, fontSize: 16, padding: '14px', borderRadius: 11, textDecoration: 'none' }}>Claim Your Seat</Link>
-              </div>
+          <div className="pr-anchor" style={{ maxWidth: 1060, margin: '0 auto', padding: '0 22px', display: 'grid', gridTemplateColumns: '0.92fr 1.08fr', gap: 54, alignItems: 'start' }}>
+            <div>
+              <h2 className="pr-disp" style={{ fontSize: 42, fontWeight: 800, color: 'var(--ink)', lineHeight: 1.04 }}>You can&apos;t shortcut this.</h2>
+              <p style={{ color: 'var(--muted)', fontSize: 17.5, lineHeight: 1.6, marginTop: 20, maxWidth: 430 }}>
+                Standing this up yourself means years of groundwork and six figures in spend before a single clean lead reaches you. We already did it. Membership plugs you straight into the finished pipeline.
+              </p>
+              <Link href={JOIN} className="pr-cta pr-disp" style={{ display: 'inline-block', marginTop: 28, color: '#fff', fontWeight: 700, fontSize: 16, padding: '15px 26px', borderRadius: 11, textDecoration: 'none' }}>Claim Your Seat</Link>
+            </div>
+            <div style={{ display: 'grid', gap: 0 }}>
+              {[
+                [<svg key="s" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6l7-3z" /><path d="M9 12l2 2 4-4" /></svg>, 'Years of ad-platform trust', 'It takes years to earn standing with Google and Meta at this volume. One policy strike kills the flow. Ours stays clean and keeps scaling.'],
+                [<svg key="t" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l6-6 4 4 8-8" /><path d="M16 7h5v5" /></svg>, 'Market share you can’t out-bid overnight', 'We compete for motivated land sellers at a scale most operators can’t reach, so the strongest searches surface on our map first.'],
+                [<svg key="l" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>, 'Compliance built in', 'SMS consent, number verification, and ad-policy compliance are handled. The expensive, unglamorous work that keeps the pipe legal and clean.'],
+                [<svg key="k" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z" /><path d="M3 13l9 5 9-5" /></svg>, 'Six figures already spent', 'Hundreds of thousands of dollars and years of optimization, already invested in lead quality. You plug straight into the result.'],
+              ].map(([icon, h, b], i) => (
+                <div key={h} style={{ display: 'grid', gridTemplateColumns: '30px 1fr', gap: 16, padding: '21px 0', borderTop: i === 0 ? 'none' : '1px solid var(--line)' }}>
+                  <span style={{ color: 'var(--blue2)', marginTop: 2 }}>{icon}</span>
+                  <div>
+                    <h3 className="pr-disp" style={{ fontSize: 18, fontWeight: 700, color: 'var(--ink)', marginBottom: 5 }}>{h}</h3>
+                    <p style={{ color: 'var(--muted)', fontSize: 15, lineHeight: 1.55 }}>{b}</p>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </section>
