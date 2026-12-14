@@ -66,27 +66,27 @@ export default function MarketplaceLanding() {
           </div>
         </section>
 
-        {/* Locked -> Unlocked proof (real platform screenshots) */}
+        {/* New leads, unlocked (real platform screenshots) */}
         <section className="py-12 sm:py-20 border-t border-slate-700">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="text-center mb-10 sm:mb-14">
-              <h2 className="text-2xl sm:text-4xl font-bold text-white mb-3">Locked until you buy</h2>
+              <h2 className="text-2xl sm:text-4xl font-bold text-white mb-3">New Leads, Unlocked</h2>
               <p className="text-sm sm:text-lg text-slate-400 max-w-2xl mx-auto leading-relaxed">
-                Every lead on the board shows only its county, acreage and price. Unlock it and the full record is yours: the owner, the parcel lines and the details your team needs to make the call.
+                Unlock a lead and the full record is yours: the owner, the exact parcel, the acreage and the exit. Fresh off our campaigns, ready to work.
               </p>
             </div>
             <div className="grid md:grid-cols-2 gap-6 lg:gap-10 items-start">
               <div>
-                <div className="rounded-xl overflow-hidden border border-slate-700 shadow-xl bg-slate-800/40 p-3">
-                  <Image src="/lead-locked.png" alt="Locked lead: county and price only" width={718} height={386} className="w-full h-auto rounded-lg" />
+                <div className="rounded-xl overflow-hidden border border-emerald-600/40 shadow-xl bg-slate-800/40 p-3">
+                  <Image src="/lead-new.png" alt="Unlocked lead in Forsyth County, North Carolina" width={718} height={248} className="w-full h-auto rounded-lg" />
                 </div>
-                <p className="text-center text-slate-400 text-sm mt-4"><span className="text-white font-semibold">Before.</span> County, acreage and price. Nothing else.</p>
+                <p className="text-center text-slate-400 text-sm mt-4"><span className="text-white font-semibold">Forsyth County, NC.</span> 1.6 acres, parcel mapped, exit set.</p>
               </div>
               <div>
                 <div className="rounded-xl overflow-hidden border border-emerald-600/40 shadow-xl bg-slate-800/40 p-3">
-                  <Image src="/lead-unlocked.png" alt="Unlocked lead: owner and parcel revealed" width={718} height={290} className="w-full h-auto rounded-lg" />
+                  <Image src="/lead-unlocked.png" alt="Unlocked lead in Sumter County, Florida" width={718} height={290} className="w-full h-auto rounded-lg" />
                 </div>
-                <p className="text-center text-slate-400 text-sm mt-4"><span className="text-white font-semibold">After.</span> Owner, exact parcel, acreage and exit. One click.</p>
+                <p className="text-center text-slate-400 text-sm mt-4"><span className="text-white font-semibold">Sumter County, FL.</span> 17.3 acres, parcel mapped, exit set.</p>
               </div>
             </div>
           </div>
