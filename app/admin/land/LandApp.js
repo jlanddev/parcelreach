@@ -7276,13 +7276,13 @@ export default function LandLeadsAdminPage() {
                 const statusOf = (l) => (l.pipeline_status || l.status || '').toUpperCase();
                 const inflow = allLeads.filter(l => ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP', 'OFFER_CURATED'].includes(statusOf(l)) && l.status !== 'archived' && !inCampaign(l) && (inflowDays <= 0 || (l.created_at && new Date(l.created_at).getTime() >= Date.now() - inflowDays * 86400000))).length;
                 const apptSet = (scheduledTasks || []).filter(t => t.task_type === 'meeting').length;
-                const offerCurated = allLeads.filter(l => l.offer_amount != null && Number(l.offer_amount) !== 0 && ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP', 'OFFER_CURATED', 'APPT_SET_FOR_JORDAN'].includes(statusOf(l)) && l.status !== 'archived').length;
+                const offerReady = allLeads.filter(l => isOfferReady(l)).length;
                 const offerMade = allLeads.filter(l => ['OFFER_SENT', 'NEGOTIATING'].includes(statusOf(l))).length;
                 const signed = allLeads.filter(l => ['AGREEMENT_SENT', 'UNDER_CONTRACT', 'CLOSED'].includes(statusOf(l))).length;
                 const tiles = [
                   { label: 'PPC Inflow',             count: inflow,       tab: 'ppc-inflow',      color: 'orange'  },
+                  { label: 'Offer Ready',            count: offerReady,   tab: 'offer-curated',   color: 'amber'   },
                   { label: 'Mapped & Appt Set',      count: apptSet,      tab: 'appointment-set', color: 'green'   },
-                  { label: 'Offer Curated',          count: offerCurated, tab: 'offer-curated',   color: 'amber'   },
                   { label: 'Offer Made',             count: offerMade,    tab: 'offer-made',      color: 'purple'  },
                   { label: 'Signed Contracts',       count: signed,       tab: 'agreement-sent',  color: 'emerald' },
                 ];
