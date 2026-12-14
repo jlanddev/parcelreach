@@ -13,6 +13,8 @@ const PINGS = [
   ['Nacogdoches', 'TX', '85'], ['Coosa', 'AL', '8.8'], ['Placer', 'CA', '15'], ['Camden', 'MO', '7.1'],
 ];
 
+const PARTNERS = ['Land Exit Solutions', 'Go West Lands', 'Gibson Communities', 'Jones Capital', 'Quinn', 'Hodde Real Estate', 'Western States Communities', 'Pyramid Land', 'Land Systems', 'Rooster Capital'];
+
 export default function MarketplaceLanding() {
   useEffect(() => {
     fetch('/api/fb-conversion', {
@@ -151,13 +153,10 @@ export default function MarketplaceLanding() {
               Powered by the exact system generating multiple 7-figures for some of the industry&apos;s most seasoned land flippers and developers.
             </h2>
           </div>
-          <div style={{ marginTop: 34, overflow: 'hidden', maskImage: 'linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)' }}>
-            <div style={{ display: 'flex', width: 'max-content', gap: 18, paddingLeft: 22, animation: 'prScrollX 38s linear infinite' }}>
-              {[...Array(2)].flatMap((_, p) => ['Partner Operator', 'Land Flipper', 'Development Group', 'Acquisitions Team', 'Dispo Partner', 'Land Fund'].map((label, i) => (
-                <div key={`${p}-${i}`} style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12, border: '1px solid var(--line)', borderRadius: 12, background: 'var(--panel)', padding: '14px 20px' }}>
-                  <span style={{ width: 34, height: 34, borderRadius: 99, background: 'linear-gradient(135deg,#2a3f63,#16233a)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--blue2)', fontWeight: 700 }}>{label[0]}</span>
-                  <span style={{ color: 'var(--muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>{label}</span>
-                </div>
+          <div style={{ marginTop: 36, overflow: 'hidden', maskImage: 'linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)' }}>
+            <div style={{ display: 'flex', width: 'max-content', alignItems: 'center', gap: 50, paddingLeft: 50, animation: 'prScrollX 46s linear infinite' }}>
+              {[...Array(2)].flatMap((_, p) => PARTNERS.map((name, i) => (
+                <span key={`${p}-${i}`} className="pr-disp" style={{ flexShrink: 0, whiteSpace: 'nowrap', fontSize: 20, fontWeight: 700, color: 'var(--muted)', letterSpacing: '-0.01em' }}>{name}</span>
               )))}
             </div>
           </div>
