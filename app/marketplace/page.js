@@ -195,9 +195,11 @@ export default function MarketplaceLanding() {
             </h2>
           </div>
           <div style={{ marginTop: 36, overflow: 'hidden', maskImage: 'linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)' }}>
-            <div style={{ display: 'flex', width: 'max-content', alignItems: 'center', gap: 50, paddingLeft: 50, animation: 'prScrollX 46s linear infinite' }}>
+            <div style={{ display: 'flex', width: 'max-content', alignItems: 'center', gap: 18, paddingLeft: 22, animation: 'prScrollX 46s linear infinite' }}>
               {[...Array(2)].flatMap((_, p) => PARTNERS.map((name, i) => (
-                <span key={`${p}-${i}`} className="pr-disp" style={{ flexShrink: 0, whiteSpace: 'nowrap', fontSize: 20, fontWeight: 700, color: 'var(--muted)', letterSpacing: '-0.01em' }}>{name}</span>
+                <span key={`${p}-${i}`} style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', padding: '13px 24px', borderRadius: 12, border: '1px solid rgba(255,255,255,.16)', backgroundColor: '#c3ccd8', backgroundImage: 'linear-gradient(rgba(201,210,222,.86), rgba(184,196,211,.86)), url(/topo-lines.png)', backgroundSize: 'cover', backgroundPosition: 'center', boxShadow: '0 12px 26px -16px rgba(0,0,0,.8)' }}>
+                  <span className="pr-disp" style={{ fontSize: 19, fontWeight: 800, color: '#0b1220', letterSpacing: '-0.01em', whiteSpace: 'nowrap' }}>{name}</span>
+                </span>
               )))}
             </div>
           </div>
