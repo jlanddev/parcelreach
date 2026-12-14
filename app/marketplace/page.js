@@ -164,8 +164,16 @@ export default function MarketplaceLanding() {
         {/* HOW IT WORKS */}
         <section id="how" style={{ borderTop: '1px solid var(--line)', padding: '84px 0' }}>
           <div style={{ maxWidth: 1060, margin: '0 auto', padding: '0 22px' }}>
-            <h2 className="pr-disp" style={{ fontSize: 40, fontWeight: 800, color: 'var(--ink)', marginBottom: 8 }}>From ping to pipeline.</h2>
-            <p style={{ color: 'var(--muted)', fontSize: 17, marginBottom: 48, maxWidth: 520 }}>Three steps. No agency in the middle, no shared blast, no waiting.</p>
+            <h2 className="pr-disp" style={{ fontSize: 40, fontWeight: 800, color: 'var(--ink)', marginBottom: 14 }}>From ping to pipeline.</h2>
+            <p style={{ color: 'var(--muted)', fontSize: 18, lineHeight: 1.6, marginBottom: 22, maxWidth: 700 }}>
+              We&apos;ve spent hundreds of thousands of dollars curating the most highly curated leads in the land industry. All the hard work is done on our end and hand-delivered straight to your map and CRM.
+            </p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 9, flexWrap: 'wrap', marginBottom: 52 }}>
+              <span style={{ fontSize: 12.5, color: 'var(--faint)', textTransform: 'uppercase', letterSpacing: '0.12em', marginRight: 4 }}>Backbone for firms doing</span>
+              {['Land Flips', 'Land Banking', 'Minor Subdivisions', 'Major Subdivisions', 'Commercial Development'].map((t) => (
+                <span key={t} style={{ fontSize: 13.5, color: 'var(--ink)', border: '1px solid var(--line2)', borderRadius: 99, padding: '6px 14px', background: 'var(--panel)' }}>{t}</span>
+              ))}
+            </div>
 
             <div style={{ display: 'grid', gap: 0 }}>
               {[
