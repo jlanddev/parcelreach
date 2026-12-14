@@ -196,11 +196,27 @@ export default function MarketplaceLanding() {
           </div>
           <div style={{ marginTop: 36, overflow: 'hidden', maskImage: 'linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)' }}>
             <div style={{ display: 'flex', width: 'max-content', alignItems: 'center', gap: 18, paddingLeft: 22, animation: 'prScrollX 46s linear infinite' }}>
-              {[...Array(2)].flatMap((_, p) => PARTNERS.map((name, i) => (
-                <span key={`${p}-${i}`} style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', padding: '13px 24px', borderRadius: 12, border: '1px solid rgba(255,255,255,.18)', backgroundColor: '#ccd4df', backgroundImage: 'url(/topo-lines.png)', backgroundSize: 'cover', backgroundPosition: 'center 82%', backgroundRepeat: 'no-repeat', backgroundBlendMode: 'multiply', boxShadow: '0 12px 26px -16px rgba(0,0,0,.8)' }}>
-                  <span className="pr-disp" style={{ fontSize: 19, fontWeight: 800, color: '#0b1220', letterSpacing: '-0.01em', whiteSpace: 'nowrap' }}>{name}</span>
-                </span>
-              )))}
+              {[...Array(2)].flatMap((_, p) => PARTNERS.map((name, i) => {
+                const id = `${p}-${i}`;
+                const w = Math.round(name.length * 12.4 + 52);
+                const h = 46;
+                return (
+                  <svg key={id} width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ flexShrink: 0, display: 'block', filter: 'drop-shadow(0 12px 22px rgba(0,0,0,.55))' }}>
+                    <defs>
+                      <mask id={`cut-${id}`}>
+                        <rect x="0" y="0" width={w} height={h} rx="11" fill="#fff" />
+                        <text x="50%" y="52%" dominantBaseline="middle" textAnchor="middle" fontFamily="Archivo, Inter, sans-serif" fontWeight="800" fontSize="19" letterSpacing="-0.2" fill="#000">{name}</text>
+                      </mask>
+                    </defs>
+                    <rect x="0" y="0" width={w} height={h} rx="11" fill="#0b1220" />
+                    <g mask={`url(#cut-${id})`}>
+                      <rect x="0" y="0" width={w} height={h} rx="11" fill="#cdd5e0" />
+                      <image href="/topo-lines.png" x="0" y={-h * 1.2} width={w} height={h * 3} preserveAspectRatio="xMidYMid slice" opacity="0.9" style={{ mixBlendMode: 'multiply' }} />
+                    </g>
+                    <rect x="0.5" y="0.5" width={w - 1} height={h - 1} rx="10.5" fill="none" stroke="rgba(255,255,255,.16)" />
+                  </svg>
+                );
+              }))}
             </div>
           </div>
         </section>
