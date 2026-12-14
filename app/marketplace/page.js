@@ -146,6 +146,47 @@ export default function MarketplaceLanding() {
           </div>
         </section>
 
+        {/* LEAD QUALITY — real reason for selling */}
+        <section style={{ borderTop: '1px solid var(--line)', padding: '84px 0' }}>
+          <div className="pr-anchor" style={{ maxWidth: 1080, margin: '0 auto', padding: '0 22px', display: 'grid', gridTemplateColumns: '0.95fr 1.05fr', gap: 52, alignItems: 'center' }}>
+            <div>
+              <h2 className="pr-disp" style={{ fontSize: 40, fontWeight: 800, color: 'var(--ink)', lineHeight: 1.05 }}>Every ping is a qualified seller.</h2>
+              <p style={{ color: 'var(--muted)', fontSize: 17.5, lineHeight: 1.6, marginTop: 20, maxWidth: 470 }}>
+                No scraped lists. No cold records. Every lead is a landowner who searched Google to sell and told us, in their own words, exactly why. Highly curated Pay-Per-Click leads, SMS-verified before they ever reach your map.
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 26, marginTop: 28 }}>
+                {[['Pay-Per-Click', 'Google-search intent, never scraped'], ['Qualified reason', 'Every seller states why they’re selling'], ['SMS-verified', 'Number confirmed by text']].map(([h, b]) => (
+                  <div key={h} style={{ maxWidth: 160 }}>
+                    <div className="pr-disp" style={{ color: 'var(--ink)', fontWeight: 700, fontSize: 15 }}>{h}</div>
+                    <div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 3, lineHeight: 1.4 }}>{b}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div>
+              <div style={{ borderRadius: 16, border: '1px solid var(--line2)', background: 'var(--panel)', padding: 22, boxShadow: '0 30px 60px -30px rgba(0,0,0,.8)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+                  <span style={{ fontSize: 11.5, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--muted)' }}>Seller intake &middot; Medina County, TX</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--good)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M8 12l3 3 5-5" /></svg>
+                    Verified
+                  </span>
+                </div>
+                <div style={{ fontSize: 13, color: 'var(--muted)', fontWeight: 600, marginBottom: 8 }}>Why are you selling?</div>
+                <div style={{ borderRadius: 10, border: '1px solid var(--line)', background: 'var(--panel2)', padding: '15px 16px', color: 'var(--ink)', fontSize: 15.5, lineHeight: 1.55 }}>
+                  {`“My sister and I inherited 16 acres just outside of San Antonio and it’s a bit much for us to handle right now.”`}
+                </div>
+                <div style={{ display: 'flex', gap: 8, marginTop: 15, flexWrap: 'wrap' }}>
+                  {['Inherited', '10-20 acres', 'Owner-stated'].map((t) => (
+                    <span key={t} style={{ fontSize: 12, color: 'var(--muted)', border: '1px solid var(--line2)', borderRadius: 99, padding: '4px 11px' }}>{t}</span>
+                  ))}
+                </div>
+              </div>
+              <p style={{ color: 'var(--faint)', fontSize: 12, marginTop: 12, textAlign: 'center' }}>Real owner response from a recent inherited lead. Name withheld.</p>
+            </div>
+          </div>
+        </section>
+
         {/* OPERATOR PROOF (placeholder — real assets pending) */}
         <section style={{ borderTop: '1px solid var(--line)', padding: '52px 0', background: 'var(--bg2)' }}>
           <div style={{ maxWidth: 940, margin: '0 auto', padding: '0 22px', textAlign: 'center' }}>
