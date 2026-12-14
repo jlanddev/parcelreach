@@ -221,7 +221,7 @@ function MonthlySignupContent() {
             height={130}
             className="mx-auto"
           />
-          <h2 className="text-2xl font-bold text-white mt-4">Turn on a real deal pipeline today</h2>
+          <h2 className="text-xl font-bold text-white mt-4 whitespace-nowrap">Turn on a real deal pipeline today</h2>
         </div>
 
         {/* Team Invitation Message */}

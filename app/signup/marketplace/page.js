@@ -172,7 +172,7 @@ export default function MarketplaceSignupPage() {
             height={130}
             className="mx-auto"
           />
-          <h2 className="text-2xl font-bold text-white mt-4 mb-2">Turn on a real deal pipeline today</h2>
+          <h2 className="text-xl font-bold text-white mt-4 mb-2 whitespace-nowrap">Turn on a real deal pipeline today</h2>
         </div>
 
         {error && (
