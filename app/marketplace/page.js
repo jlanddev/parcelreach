@@ -6,198 +6,276 @@ import { useEffect } from 'react';
 
 const JOIN = '/signup/monthly';
 
+// Real, anonymized recent seller counties (county-level only, no PII)
+const PINGS = [
+  ['Cheatham', 'TN', '3.2'], ['Worcester', 'MA', '54'], ['Conway', 'AR', '75'],
+  ['Onslow', 'NC', '28'], ['Riverside', 'CA', '3.9'], ['Muskogee', 'OK', '11.5'],
+  ['Nacogdoches', 'TX', '85'], ['Coosa', 'AL', '8.8'], ['Placer', 'CA', '15'], ['Camden', 'MO', '7.1'],
+];
+
 export default function MarketplaceLanding() {
   useEffect(() => {
     fetch('/api/fb-conversion', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ eventName: 'ViewContent', contentName: 'ParcelReach Marketplace', eventId: `vc_${Date.now()}` }),
     }).catch(() => {});
   }, []);
 
+  const feed = [...PINGS, ...PINGS];
+
   return (
     <>
-      <style dangerouslySetInnerHTML={{ __html: `
-        @keyframes fadeInUp { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: translateY(0); } }
-        .animate-fade-in-up { animation: fadeInUp 0.8s ease-out forwards; }
-        .animate-delay-100 { animation-delay: 0.1s; }
-        .animate-delay-200 { animation-delay: 0.2s; }
-        @keyframes prPing { 0% { transform: scale(.6); opacity: .9; } 70% { transform: scale(2.4); opacity: 0; } 100% { opacity: 0; } }
-        @keyframes prScroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
-      `}} />
+      <link rel="preconnect" href="https://fonts.googleapis.com" />
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+      <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 font-sans">
-        {/* Nav */}
-        <nav className="border-b border-slate-700">
-          <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 sm:py-4 flex justify-between items-center">
-            <Image src="/parcelreach-logo.png" alt="ParcelReach" width={500} height={167} priority className="h-12 sm:h-20 lg:h-24 w-auto" />
-            <Link href="/login" className="text-slate-300 hover:text-white font-medium transition-colors text-sm sm:text-base">Sign In</Link>
-          </div>
-        </nav>
+      <style>{`
+        :root {
+          --bg:#0a0f1a; --bg2:#0d1526; --panel:#111c31; --panel2:#0f1829;
+          --line:rgba(148,163,184,.14); --line2:rgba(148,163,184,.26);
+          --ink:#f3f6fb; --muted:#9aa7bd; --faint:#64748b;
+          --blue:#3b82f6; --blue2:#60a5fa; --signal:#f5a524; --good:#34d399;
+        }
+        .pr-root { background:var(--bg); color:var(--ink); font-family:Inter,ui-sans-serif,system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+        .pr-root ::selection { background:rgba(59,130,246,.35); color:#fff; }
+        .pr-disp { font-family:Archivo,Inter,sans-serif; letter-spacing:-0.03em; }
+        .pr-root a:focus-visible, .pr-root button:focus-visible { outline:2px solid var(--blue2); outline-offset:3px; border-radius:8px; }
+        .pr-root ::-webkit-scrollbar { width:11px; height:11px; }
+        .pr-root ::-webkit-scrollbar-track { background:var(--bg2); }
+        .pr-root ::-webkit-scrollbar-thumb { background:#243349; border-radius:99px; border:3px solid var(--bg2); }
+        @keyframes prPing { 0%{transform:scale(.5);opacity:.95} 70%{transform:scale(2.6);opacity:0} 100%{opacity:0} }
+        @keyframes prFeed { 0%{transform:translateY(0)} 100%{transform:translateY(-50%)} }
+        @keyframes prRise { from{opacity:0;transform:translateY(20px)} to{opacity:1;transform:translateY(0)} }
+        .pr-rise { animation:prRise .9s cubic-bezier(.16,1,.3,1) both; }
+        .pr-cta { background:linear-gradient(180deg,#4b8cff,#2f6fe4); box-shadow:0 10px 24px -8px rgba(47,111,228,.6),inset 0 1px 0 rgba(255,255,255,.25); transition:transform .15s ease, box-shadow .2s ease; }
+        .pr-cta:hover { transform:translateY(-2px); box-shadow:0 16px 34px -10px rgba(47,111,228,.7),inset 0 1px 0 rgba(255,255,255,.25); }
+        .pr-cta:active { transform:translateY(0); }
+        .pr-link { position:relative; }
+        .pr-link::after { content:""; position:absolute; left:0; right:0; bottom:-3px; height:1px; background:var(--blue2); transform:scaleX(0); transform-origin:left; transition:transform .25s ease; }
+        .pr-link:hover::after { transform:scaleX(1); }
+        @media (max-width:860px){ .pr-hero{grid-template-columns:1fr !important} .pr-anchor{grid-template-columns:1fr !important} .pr-disp-xl{font-size:44px !important} }
+      `}</style>
 
-        {/* Hero */}
-        <section className="relative overflow-x-clip">
-          <div className="relative max-w-7xl mx-auto px-3 sm:px-6 pt-10 sm:pt-16 lg:py-20">
-            <div className="grid lg:grid-cols-2 gap-10 lg:gap-12 items-center">
-              <div className="max-w-xl">
-                <div className="flex items-center gap-3 animate-fade-in-up">
-                  <span className="h-px w-10 bg-blue-400/50" />
-                  <span className="text-[11px] sm:text-xs font-semibold tracking-[0.22em] uppercase text-slate-400">Live Motivated Seller Map &amp; In-House CRM</span>
-                </div>
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl xl:text-6xl font-bold leading-tight mt-4 mb-4 sm:mb-6 text-white animate-fade-in-up">
-                  Access the Land Industry&apos;s First Live Motivated Seller Map.
+      <div className="pr-root" style={{ minHeight: '100vh' }}>
+        <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 22px' }}>
+
+          {/* NAV */}
+          <nav style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 0' }}>
+            <Image src="/parcelreach-logo.png" alt="ParcelReach" width={500} height={167} priority style={{ height: 40, width: 'auto' }} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--muted)' }}>
+                <span style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--signal)', boxShadow: '0 0 10px var(--signal)' }} />
+                3 of 10 seats open
+              </span>
+              <Link href="/login" className="pr-link" style={{ color: 'var(--muted)', fontSize: 14, textDecoration: 'none' }}>Sign In</Link>
+            </div>
+          </nav>
+        </div>
+
+        {/* HERO */}
+        <section style={{ borderTop: '1px solid var(--line)', background: 'radial-gradient(1200px 600px at 78% -5%, rgba(59,130,246,.10), transparent 60%)' }}>
+          <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 22px' }}>
+            <div className="pr-hero" style={{ display: 'grid', gridTemplateColumns: '1.02fr .98fr', gap: 52, alignItems: 'center', padding: '64px 0 72px' }}>
+              <div className="pr-rise">
+                <h1 className="pr-disp pr-disp-xl" style={{ fontSize: 60, fontWeight: 800, lineHeight: 1.02, color: 'var(--ink)' }}>
+                  Access the Land Industry&apos;s First <span style={{ color: 'var(--blue2)' }}>Live Motivated Seller Map.</span>
                 </h1>
-                <p className="text-base sm:text-lg lg:text-xl text-slate-400 mb-6 sm:mb-8 leading-relaxed animate-fade-in-up animate-delay-100" style={{ opacity: 0 }}>
+                <p style={{ fontSize: 19, lineHeight: 1.55, color: 'var(--muted)', marginTop: 22, maxWidth: 540 }}>
                   Real-time Google Search land sellers plotted on an interactive map, paired with our in-house acquisitions CRM. Inspect the area, acreage, and seller motivation, then click to unlock SMS-verified leads on demand.
                 </p>
-                <div className="animate-fade-in-up animate-delay-200 relative z-10" style={{ opacity: 0 }}>
-                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-32 bg-blue-500/20 blur-[60px] rounded-full pointer-events-none" />
-                  <Link href={JOIN} className="relative inline-block w-full sm:w-auto text-center px-6 sm:px-9 py-4 sm:py-5 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-bold text-base sm:text-xl rounded-lg transition-all transform hover:scale-105 shadow-2xl shadow-blue-500/40">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginTop: 30, flexWrap: 'wrap' }}>
+                  <Link href={JOIN} className="pr-cta pr-disp" style={{ color: '#fff', fontWeight: 700, fontSize: 17, padding: '16px 26px', borderRadius: 12, textDecoration: 'none', letterSpacing: '-0.01em' }}>
                     Get Instant Map &amp; CRM Access &middot; $497/mo
                   </Link>
-                  <p className="text-slate-500 text-xs sm:text-sm mt-4">Strictly capped at 10 active operators (7 grandfathered, 3 seats currently open).</p>
+                  <a href="#how" className="pr-link" style={{ color: 'var(--ink)', fontSize: 16, fontWeight: 600, textDecoration: 'none' }}>See how it works</a>
                 </div>
-              </div>
-
-              {/* Live map visual */}
-              <div className="relative">
-                <div className="relative rounded-xl overflow-hidden border-2 border-slate-600/50 shadow-2xl" style={{ transform: 'perspective(1800px) rotateY(-10deg) rotateX(2deg)' }}>
-                  <Image src="/dash-map.png" alt="Live motivated seller map" width={1269} height={952} priority className="w-full h-auto" />
-                  {/* animated pings */}
-                  {[['24%', '52%'], ['73%', '40%'], ['55%', '66%'], ['86%', '58%']].map(([l, t], i) => (
-                    <span key={i} className="absolute" style={{ left: l, top: t }}>
-                      <span className="block w-3 h-3 rounded-full bg-blue-400" />
-                      <span className="absolute inset-0 w-3 h-3 rounded-full bg-blue-400" style={{ animation: `prPing 2.6s ease-out ${i * 0.5}s infinite` }} />
-                    </span>
-                  ))}
-                </div>
-                <div className="absolute -inset-4 bg-blue-500/10 rounded-2xl blur-2xl -z-10" />
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Operator proof (PLACEHOLDER carousel - real logos/headshots/stats to be supplied) */}
-        <section className="py-12 sm:py-16 border-y border-slate-700 overflow-hidden">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 text-center">
-            <h2 className="text-xl sm:text-3xl font-bold text-white leading-snug">
-              Powered by the exact system generating multiple 7-figures for some of the industry&apos;s most seasoned land flippers and developers.
-            </h2>
-          </div>
-          <div className="mt-8 sm:mt-10 relative">
-            <div className="flex w-max" style={{ animation: 'prScroll 40s linear infinite' }}>
-              {[...Array(2)].flatMap((_, pass) => (
-                ['Partner Operator', 'Land Flipper', 'Development Group', 'Acquisitions Team', 'Dispo Partner', 'Land Fund'].map((label, i) => (
-                  <div key={`${pass}-${i}`} className="flex-shrink-0 mx-3 sm:mx-5 flex items-center gap-3 rounded-xl border border-slate-700 bg-slate-800/60 px-5 sm:px-7 py-4">
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-blue-500/40 to-slate-600 flex items-center justify-center text-white font-bold text-sm">{label[0]}</div>
-                    <span className="text-slate-300 font-semibold whitespace-nowrap text-sm sm:text-base">{label}</span>
+                {/* seat scarcity */}
+                <div style={{ marginTop: 28, display: 'flex', alignItems: 'center', gap: 14 }}>
+                  <div style={{ display: 'flex', gap: 5 }}>
+                    {Array.from({ length: 10 }).map((_, i) => (
+                      <span key={i} style={{ width: 13, height: 13, borderRadius: 4, background: i < 7 ? 'var(--blue)' : 'transparent', border: i < 7 ? 'none' : '1.5px solid var(--signal)', boxShadow: i >= 7 ? 'inset 0 0 6px rgba(245,165,36,.5)' : 'none' }} />
+                    ))}
                   </div>
-                ))
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* How It Works */}
-        <section className="py-12 sm:py-20 lg:py-24">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6">
-            <h2 className="text-2xl sm:text-4xl font-bold text-white text-center mb-10 sm:mb-16">How It Works</h2>
-            <div className="grid md:grid-cols-3 gap-5 sm:gap-8">
-              {[
-                ['1', 'Watch the Map Light Up', 'Every time a landowner searches Google to sell their property, a glowing ping drops on the map in seconds.'],
-                ['2', 'Check the Parcel Details', 'Inspect the general location, terrain, acreage, and motivation before you unlock.'],
-                ['3', 'Push Straight Into Your CRM', 'Click to unlock the seller’s SMS-verified phone number and APN directly into your built-in acquisitions pipeline. Capped at 3 buyers total per ping.'],
-              ].map(([n, h, b]) => (
-                <div key={n} className="relative p-6 sm:p-8 rounded-xl bg-gradient-to-b from-slate-800 to-slate-800/80 border border-slate-700 shadow-xl shadow-black/20">
-                  <div className="w-10 h-10 rounded-full bg-blue-500/20 text-blue-400 font-bold flex items-center justify-center mb-4">{n}</div>
-                  <h3 className="text-lg sm:text-xl font-bold text-white mb-2">{h}</h3>
-                  <p className="text-sm sm:text-base text-slate-400 leading-relaxed">{b}</p>
+                  <span style={{ fontSize: 13.5, color: 'var(--muted)' }}><span style={{ color: 'var(--ink)', fontWeight: 600 }}>7 grandfathered</span>, 3 seats open.</span>
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* New leads, unlocked (real platform screenshots) */}
-        <section className="py-12 sm:py-20 border-t border-slate-700">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6">
-            <div className="text-center mb-10 sm:mb-14">
-              <h2 className="text-2xl sm:text-4xl font-bold text-white mb-3">New Leads, Unlocked</h2>
-              <p className="text-sm sm:text-lg text-slate-400 max-w-2xl mx-auto leading-relaxed">
-                Unlock a ping and the full record lands in your CRM: the owner, the exact parcel, the acreage and the exit. SMS-verified, ready to work.
-              </p>
-            </div>
-            <div className="grid md:grid-cols-2 gap-6 lg:gap-10 items-start">
-              <div>
-                <div className="rounded-xl overflow-hidden border border-emerald-600/40 shadow-xl bg-slate-800/40 p-3">
-                  <Image src="/lead-new.png" alt="Unlocked lead in Forsyth County, North Carolina" width={718} height={248} className="w-full h-auto rounded-lg" />
-                </div>
-                <p className="text-center text-slate-400 text-sm mt-4"><span className="text-white font-semibold">Forsyth County, NC.</span> 1.6 acres, parcel mapped, exit set.</p>
               </div>
-              <div>
-                <div className="rounded-xl overflow-hidden border border-emerald-600/40 shadow-xl bg-slate-800/40 p-3">
-                  <Image src="/lead-unlocked.png" alt="Unlocked lead in Sumter County, Florida" width={718} height={290} className="w-full h-auto rounded-lg" />
-                </div>
-                <p className="text-center text-slate-400 text-sm mt-4"><span className="text-white font-semibold">Sumter County, FL.</span> 17.3 acres, parcel mapped, exit set.</p>
-              </div>
-            </div>
-          </div>
-        </section>
 
-        {/* Included in membership */}
-        <section className="py-12 sm:py-20 lg:py-24 border-t border-slate-700 relative overflow-hidden">
-          <div className="absolute inset-0 opacity-25" style={{ backgroundImage: 'url(/topo-bg.png)', backgroundSize: 'cover', backgroundPosition: 'center' }} />
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 relative z-10">
-            <h2 className="text-2xl sm:text-4xl font-bold text-white text-center mb-10 sm:mb-14">Included in Your $497/mo Membership</h2>
-            <div className="grid sm:grid-cols-2 gap-5 sm:gap-6">
-              {[
-                ['Live Motivated Seller Map', 'Real-time access to the exact nationwide Google PPC feed behind 70+ closed land deals this year, dropped simultaneously with zero cherry-picking.'],
-                ['In-House Acquisitions CRM', 'Manage your pipeline, automated follow-up texts and calls, offer tracking, and dispositions in one place. No extra CRM subscription needed.'],
-                ['No Agency Retainers', 'Skip $3,500/month ad management fees. Only fund your lead wallet when you want to unlock pings on the map.'],
-                ['SMS-Verified Data Guarantee', 'Every seller verifies their number by text before hitting the map. Bad number or listed on the MLS? Get an instant wallet credit.'],
-              ].map(([h, b]) => (
-                <div key={h} className="p-6 rounded-xl bg-slate-800/70 border border-slate-700">
-                  <div className="flex items-start gap-3">
-                    <svg className="w-5 h-5 text-blue-400 mt-1 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
-                    <div>
-                      <h3 className="text-base sm:text-lg font-bold text-white mb-1.5">{h}</h3>
-                      <p className="text-sm text-slate-400 leading-relaxed">{b}</p>
+              {/* LIVE MAP CONSOLE */}
+              <div className="pr-rise" style={{ animationDelay: '.1s' }}>
+                <div style={{ borderRadius: 18, overflow: 'hidden', border: '1px solid var(--line2)', background: 'var(--panel)', boxShadow: '0 40px 80px -30px rgba(0,0,0,.8), 0 2px 0 rgba(255,255,255,.03) inset' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '11px 15px', borderBottom: '1px solid var(--line)', background: 'var(--panel2)' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }}>
+                      <span style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--good)', boxShadow: '0 0 10px var(--good)' }} />
+                      Seller map
+                    </span>
+                    <span style={{ fontSize: 11.5, color: 'var(--muted)', fontVariantNumeric: 'tabular-nums' }}>nationwide feed</span>
+                  </div>
+                  <div style={{ position: 'relative' }}>
+                    <Image src="/dash-map.png" alt="Live motivated seller map" width={1269} height={952} priority style={{ width: '100%', height: 'auto', display: 'block' }} />
+                    {[['24%', '52%'], ['73%', '40%'], ['55%', '66%'], ['86%', '58%'], ['38%', '46%']].map(([l, t], i) => (
+                      <span key={i} style={{ position: 'absolute', left: l, top: t }}>
+                        <span style={{ display: 'block', width: 10, height: 10, borderRadius: 99, background: 'var(--signal)', boxShadow: '0 0 10px rgba(245,165,36,.9)' }} />
+                        <span style={{ position: 'absolute', inset: 0, width: 10, height: 10, borderRadius: 99, background: 'var(--signal)', animation: `prPing 2.8s ease-out ${i * 0.45}s infinite` }} />
+                      </span>
+                    ))}
+                    {/* recent pings feed */}
+                    <div style={{ position: 'absolute', right: 12, bottom: 12, width: 210, maxWidth: '58%', borderRadius: 12, border: '1px solid var(--line2)', background: 'rgba(10,15,26,.82)', backdropFilter: 'blur(6px)', overflow: 'hidden' }}>
+                      <div style={{ padding: '8px 12px', fontSize: 10.5, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--muted)', borderBottom: '1px solid var(--line)' }}>Recent pings</div>
+                      <div style={{ height: 112, overflow: 'hidden', maskImage: 'linear-gradient(180deg,transparent,#000 18%,#000 82%,transparent)' }}>
+                        <div style={{ animation: 'prFeed 18s linear infinite' }}>
+                          {feed.map(([c, s, a], i) => (
+                            <div key={i} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, padding: '7px 12px' }}>
+                              <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c}, {s}</span>
+                              <span style={{ fontSize: 11.5, color: 'var(--muted)', fontVariantNumeric: 'tabular-nums' }}>{a} ac</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* OPERATOR PROOF (placeholder — real assets pending) */}
+        <section style={{ borderTop: '1px solid var(--line)', padding: '52px 0', background: 'var(--bg2)' }}>
+          <div style={{ maxWidth: 940, margin: '0 auto', padding: '0 22px', textAlign: 'center' }}>
+            <h2 className="pr-disp" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.3, color: 'var(--ink)' }}>
+              Powered by the exact system generating multiple 7-figures for some of the industry&apos;s most seasoned land flippers and developers.
+            </h2>
+          </div>
+          <div style={{ marginTop: 34, overflow: 'hidden', maskImage: 'linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)' }}>
+            <div style={{ display: 'flex', width: 'max-content', gap: 18, paddingLeft: 22, animation: 'prScrollX 38s linear infinite' }}>
+              {[...Array(2)].flatMap((_, p) => ['Partner Operator', 'Land Flipper', 'Development Group', 'Acquisitions Team', 'Dispo Partner', 'Land Fund'].map((label, i) => (
+                <div key={`${p}-${i}`} style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12, border: '1px solid var(--line)', borderRadius: 12, background: 'var(--panel)', padding: '14px 20px' }}>
+                  <span style={{ width: 34, height: 34, borderRadius: 99, background: 'linear-gradient(135deg,#2a3f63,#16233a)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--blue2)', fontWeight: 700 }}>{label[0]}</span>
+                  <span style={{ color: 'var(--muted)', fontWeight: 600, whiteSpace: 'nowrap' }}>{label}</span>
+                </div>
+              )))}
+            </div>
+          </div>
+        </section>
+        <style>{`@keyframes prScrollX{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}`}</style>
+
+        {/* HOW IT WORKS */}
+        <section id="how" style={{ borderTop: '1px solid var(--line)', padding: '84px 0' }}>
+          <div style={{ maxWidth: 1060, margin: '0 auto', padding: '0 22px' }}>
+            <h2 className="pr-disp" style={{ fontSize: 40, fontWeight: 800, color: 'var(--ink)', marginBottom: 8 }}>From ping to pipeline.</h2>
+            <p style={{ color: 'var(--muted)', fontSize: 17, marginBottom: 48, maxWidth: 520 }}>Three steps. No agency in the middle, no shared blast, no waiting.</p>
+
+            <div style={{ display: 'grid', gap: 0 }}>
+              {[
+                ['01', 'Watch the map light up', 'Every time a landowner searches Google to sell their property, a glowing ping drops on the map in seconds.', null],
+                ['02', 'Check the parcel details', 'Inspect the general location, terrain, acreage, and motivation before you unlock.', '/lead-new.png'],
+                ['03', 'Push straight into your CRM', 'Click to unlock the seller’s SMS-verified phone number and APN directly into your built-in acquisitions pipeline. Capped at 3 buyers total per ping.', '/lead-unlocked.png'],
+              ].map(([n, h, b, img], i) => (
+                <div key={n} style={{ display: 'grid', gridTemplateColumns: '58px 1fr', gap: 22, padding: '26px 0', borderTop: i === 0 ? 'none' : '1px solid var(--line)' }}>
+                  <div className="pr-disp" style={{ fontSize: 30, fontWeight: 800, color: 'var(--blue2)', fontVariantNumeric: 'tabular-nums' }}>{n}</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: img ? '1fr 300px' : '1fr', gap: 28, alignItems: 'center' }}>
+                    <div>
+                      <h3 className="pr-disp" style={{ fontSize: 23, fontWeight: 700, color: 'var(--ink)', marginBottom: 8 }}>{h}</h3>
+                      <p style={{ color: 'var(--muted)', fontSize: 16, lineHeight: 1.55, maxWidth: 520 }}>{b}</p>
+                    </div>
+                    {img && (
+                      <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--line2)', background: 'var(--panel)', padding: 8, boxShadow: '0 24px 48px -28px rgba(0,0,0,.8)' }}>
+                        <Image src={img} alt={h} width={718} height={290} style={{ width: '100%', height: 'auto', borderRadius: 7 }} />
+                      </div>
+                    )}
+                  </div>
+                </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Bottom CTA */}
-        <section className="py-14 sm:py-24 border-t border-slate-700">
-          <div className="max-w-3xl mx-auto px-4 sm:px-6 text-center">
-            <h2 className="text-2xl sm:text-4xl lg:text-5xl font-bold text-white mb-4 sm:mb-6">Built for Active Land Operators.</h2>
-            <p className="text-base sm:text-xl text-slate-400 mb-6 sm:mb-10 leading-relaxed">
+        {/* PRICE ANCHOR */}
+        <section style={{ borderTop: '1px solid var(--line)', padding: '84px 0', background: 'var(--bg2)' }}>
+          <div style={{ maxWidth: 1000, margin: '0 auto', padding: '0 22px' }}>
+            <h2 className="pr-disp" style={{ fontSize: 40, fontWeight: 800, color: 'var(--ink)', textAlign: 'center', marginBottom: 10 }}>Fire your lead agency.</h2>
+            <p style={{ color: 'var(--muted)', fontSize: 17, textAlign: 'center', marginBottom: 44 }}>Same pipeline. A fraction of the cost. None of the retainer.</p>
+            <div className="pr-anchor" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 22 }}>
+              <div style={{ borderRadius: 16, border: '1px solid var(--line)', background: 'var(--panel2)', padding: '30px 28px' }}>
+                <div style={{ fontSize: 13, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 14 }}>The agency way</div>
+                <div className="pr-disp" style={{ fontSize: 40, fontWeight: 800, color: 'var(--muted)', textDecoration: 'line-through', textDecorationColor: 'rgba(148,163,184,.5)' }}>$3,500<span style={{ fontSize: 18, fontWeight: 600 }}>/mo</span></div>
+                <ul style={{ listStyle: 'none', padding: 0, margin: '22px 0 0', display: 'grid', gap: 12 }}>
+                  {['Fixed monthly ad-management retainer', 'Leads shared across their whole roster', 'Long contracts, slow onboarding', 'No CRM, you pay for that too'].map((t) => (
+                    <li key={t} style={{ display: 'flex', gap: 10, color: 'var(--muted)', fontSize: 15 }}>
+                      <span style={{ color: '#64748b', flexShrink: 0 }}>&times;</span>{t}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div style={{ borderRadius: 16, border: '1px solid rgba(59,130,246,.45)', background: 'linear-gradient(180deg,rgba(59,130,246,.09),var(--panel))', padding: '30px 28px', position: 'relative' }}>
+                <div style={{ fontSize: 13, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--blue2)', marginBottom: 14 }}>ParcelReach</div>
+                <div className="pr-disp" style={{ fontSize: 40, fontWeight: 800, color: 'var(--ink)' }}>$497<span style={{ fontSize: 18, fontWeight: 600, color: 'var(--muted)' }}>/mo</span></div>
+                <ul style={{ listStyle: 'none', padding: 0, margin: '22px 0 0', display: 'grid', gap: 12 }}>
+                  {['Your own live motivated-seller map', 'Fund a wallet, unlock only what you want', 'In-house acquisitions CRM included', 'Capped at 3 buyers per ping, cancel anytime'].map((t) => (
+                    <li key={t} style={{ display: 'flex', gap: 10, color: 'var(--ink)', fontSize: 15 }}>
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--good)" strokeWidth="2.5" style={{ flexShrink: 0, marginTop: 1 }}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>{t}
+                    </li>
+                  ))}
+                </ul>
+                <Link href={JOIN} className="pr-cta pr-disp" style={{ display: 'block', textAlign: 'center', marginTop: 26, color: '#fff', fontWeight: 700, fontSize: 16, padding: '14px', borderRadius: 11, textDecoration: 'none' }}>Claim a seat &middot; $497/mo</Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* INCLUDED + GUARANTEE */}
+        <section style={{ borderTop: '1px solid var(--line)', padding: '84px 0' }}>
+          <div style={{ maxWidth: 1060, margin: '0 auto', padding: '0 22px', display: 'grid', gridTemplateColumns: '1fr', gap: 44 }}>
+            <div>
+              <h2 className="pr-disp" style={{ fontSize: 34, fontWeight: 800, color: 'var(--ink)', marginBottom: 32 }}>Everything in your $497/mo membership.</h2>
+              <div style={{ display: 'grid', gap: 0 }}>
+                {[
+                  ['Live motivated seller map', 'Real-time access to the exact nationwide Google PPC feed behind 70+ closed land deals this year, dropped simultaneously with zero cherry-picking.'],
+                  ['In-house acquisitions CRM', 'Manage your pipeline, automated follow-up texts and calls, offer tracking, and dispositions in one place. No extra CRM subscription needed.'],
+                  ['No agency retainers', 'Skip $3,500/month ad management fees. Only fund your lead wallet when you want to unlock pings on the map.'],
+                  ['SMS-verified data guarantee', 'Every seller verifies their number by text before hitting the map. Bad number or listed on the MLS? Get an instant wallet credit.'],
+                ].map(([h, b], i) => (
+                  <div key={h} style={{ display: 'grid', gridTemplateColumns: '28px 1fr', gap: 16, padding: '22px 0', borderTop: i === 0 ? 'none' : '1px solid var(--line)' }}>
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--good)" strokeWidth="2.5" style={{ marginTop: 2 }}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                    <div>
+                      <h3 className="pr-disp" style={{ fontSize: 19, fontWeight: 700, color: 'var(--ink)', marginBottom: 6 }}>{h}</h3>
+                      <p style={{ color: 'var(--muted)', fontSize: 15.5, lineHeight: 1.55, maxWidth: 680 }}>{b}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* BOTTOM CTA */}
+        <section style={{ borderTop: '1px solid var(--line)', padding: '96px 0', background: 'radial-gradient(900px 400px at 50% 120%, rgba(59,130,246,.14), transparent 60%)' }}>
+          <div style={{ maxWidth: 680, margin: '0 auto', padding: '0 22px', textAlign: 'center' }}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--signal)', marginBottom: 20 }}>
+              <span style={{ width: 7, height: 7, borderRadius: 99, background: 'var(--signal)', boxShadow: '0 0 10px var(--signal)' }} />
+              3 of 10 seats open
+            </div>
+            <h2 className="pr-disp pr-disp-xl" style={{ fontSize: 48, fontWeight: 800, lineHeight: 1.05, color: 'var(--ink)' }}>Built for active land operators.</h2>
+            <p style={{ color: 'var(--muted)', fontSize: 18, lineHeight: 1.55, marginTop: 18 }}>
               Membership is strictly capped at 10 operators, with 7 grandfathered seats reserved for our private partners and 3 spots currently open for the foreseeable future.
             </p>
-            <Link href={JOIN} className="inline-block w-full sm:w-auto px-6 sm:px-10 py-4 sm:py-5 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-bold text-base sm:text-xl rounded-lg transition-all transform hover:scale-105 shadow-lg">
+            <Link href={JOIN} className="pr-cta pr-disp" style={{ display: 'inline-block', marginTop: 30, color: '#fff', fontWeight: 700, fontSize: 18, padding: '17px 34px', borderRadius: 12, textDecoration: 'none' }}>
               Start Using ParcelReach &middot; $497/mo
             </Link>
           </div>
         </section>
 
-        {/* Footer */}
-        <footer className="border-t border-slate-700 py-8 sm:py-12">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6">
-            <div className="flex flex-col md:flex-row justify-between items-center gap-4 sm:gap-6">
-              <Image src="/parcelreach-logo.png" alt="ParcelReach" width={400} height={133} className="h-12 sm:h-16 w-auto" />
-              <div className="flex flex-wrap justify-center gap-4 sm:gap-6 text-xs sm:text-sm">
-                <Link href="/privacy-policy" className="text-slate-400 hover:text-white transition-colors">Privacy Policy</Link>
-                <Link href="/terms-of-use" className="text-slate-400 hover:text-white transition-colors">Terms of Use</Link>
-                <Link href="/refund-policy" className="text-slate-400 hover:text-white transition-colors">Refund Policy</Link>
-              </div>
-            </div>
-            <div className="mt-6 sm:mt-8 pt-6 sm:pt-8 border-t border-slate-700 text-center text-xs sm:text-sm text-slate-500">
-              <p>&copy; 2025 ParcelReach. All rights reserved.</p>
+        {/* FOOTER */}
+        <footer style={{ borderTop: '1px solid var(--line)', padding: '30px 0 48px' }}>
+          <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 22px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+            <Image src="/parcelreach-logo.png" alt="ParcelReach" width={400} height={133} style={{ height: 34, width: 'auto' }} />
+            <div style={{ display: 'flex', gap: 22, fontSize: 13.5 }}>
+              <Link href="/privacy-policy" className="pr-link" style={{ color: 'var(--muted)', textDecoration: 'none' }}>Privacy</Link>
+              <Link href="/terms-of-use" className="pr-link" style={{ color: 'var(--muted)', textDecoration: 'none' }}>Terms</Link>
+              <Link href="/refund-policy" className="pr-link" style={{ color: 'var(--muted)', textDecoration: 'none' }}>Refund</Link>
             </div>
           </div>
+          <div style={{ maxWidth: 1200, margin: '0 auto', padding: '22px 22px 0', color: 'var(--faint)', fontSize: 12.5, borderTop: '1px solid var(--line)', marginTop: 24 }}>&copy; 2025 ParcelReach. All rights reserved.</div>
         </footer>
       </div>
     </>
