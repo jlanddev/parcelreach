@@ -2238,6 +2238,12 @@ export default function LandLeadsAdminPage() {
       }
       let kept = (scheduledTasks || []).filter((t) => !open.some((o) => o.id === t.id));
       await supabase.from('lead_notes').insert({ lead_id: lead.id, user_id: user?.id || null, content: '[NO-SHOW] Missed the Zoom. Follow-up call auto-scheduled to rebook.', mentioned_users: [] });
+      // Flag the lead so the calendar can show this Zoom in orange (no-show).
+      // Cleared when it gets rescheduled/rebooked.
+      const nsFd = { ...(lead.form_data || {}), zoom_no_show: true, zoom_no_show_at: new Date().toISOString() };
+      await supabase.from('leads').update({ form_data: nsFd, last_activity_at: new Date().toISOString() }).eq('id', lead.id);
+      setInvestorLeadsData(prev => prev.map(l => l.id === lead.id ? { ...l, form_data: nsFd } : l));
+      setRawLeads(prev => prev.map(l => l.id === lead.id ? { ...l, form_data: nsFd } : l));
       // Auto follow-up call: next day at 10:00 (closer's local), on their calendar.
       const due = new Date(); due.setDate(due.getDate() + 1); due.setHours(10, 0, 0, 0);
       const name = lead.full_name || lead.name || 'Applicant';
@@ -2257,7 +2263,8 @@ export default function LandLeadsAdminPage() {
     try {
       const iso = zonedToUtcISO(dateStr, timeStr, 'America/Chicago');
       const label = new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT';
-      const newFd = { ...(lead.form_data || {}), appointment_at: iso, appointment_label: label, appointment_tz: 'America/Chicago' };
+      // Rebooking clears any prior no-show flag (back to a normal green Zoom).
+      const newFd = { ...(lead.form_data || {}), appointment_at: iso, appointment_label: label, appointment_tz: 'America/Chicago', zoom_no_show: false };
       await supabase.from('leads').update({ form_data: newFd, last_activity_at: new Date().toISOString() }).eq('id', lead.id);
       setInvestorLeadsData(prev => prev.map(l => l.id === lead.id ? { ...l, form_data: newFd } : l));
       setRawLeads(prev => prev.map(l => l.id === lead.id ? { ...l, form_data: newFd } : l));
@@ -9460,6 +9467,9 @@ export default function LandLeadsAdminPage() {
             }
           }
           const zoomWith = (l) => zoomWithByLead[l.id] || 'TJ';
+          // A Zoom marked no-show shows ORANGE on the calendar (vs green) until it's
+          // rebooked. Flagged on the lead by zoomNoShow, cleared by rescheduleZoom.
+          const isNoShow = (l) => !!(l.form_data && l.form_data.zoom_no_show);
           // Stage counts for the tab row.
           const countFor = (val) => all.filter((l) => mastermindStage(l) === val).length;
           const stageTabs = [{ value: 'ALL', label: 'All' }, ...MASTERMIND_STAGES];
@@ -9598,11 +9608,14 @@ export default function LandLeadsAdminPage() {
                         >
                           <span className={`text-xs mb-1 ${isToday ? 'text-green-300 font-bold' : 'text-slate-400'}`}>{d.getDate()}</span>
                           <div className="flex flex-col gap-0.5 overflow-hidden">
-                            {dayAppts.slice(0, 3).map(l => (
-                              <span key={l.id} className="block rounded bg-green-500/20 border border-green-500/40 text-green-200 text-[10px] leading-tight px-1 py-0.5 truncate" title={`${fmtTime(l.form_data.appointment_at)} ${l.name || l.full_name || 'Applicant'} (Mastermind)`}>
-                                <span className="font-semibold">{fmtTime(l.form_data.appointment_at)}</span> {l.name || l.full_name || 'Applicant'}
+                            {dayAppts.slice(0, 3).map(l => {
+                              const ns = isNoShow(l);
+                              return (
+                              <span key={l.id} className={`block rounded text-[10px] leading-tight px-1 py-0.5 truncate ${ns ? 'bg-orange-500/25 border border-orange-500/50 text-orange-200' : 'bg-green-500/20 border border-green-500/40 text-green-200'}`} title={`${fmtTime(l.form_data.appointment_at)} ${l.name || l.full_name || 'Applicant'}${ns ? ' (no-show)' : ' (Mastermind)'}`}>
+                                <span className="font-semibold">{fmtTime(l.form_data.appointment_at)}</span> {l.name || l.full_name || 'Applicant'}{ns ? ' · no-show' : ''}
                               </span>
-                            ))}
+                              );
+                            })}
                             {dayAppts.length > 3 && (<span className="text-[10px] text-slate-400 px-1">+{dayAppts.length - 3} more</span>)}
                           </div>
                         </button>
@@ -9611,6 +9624,7 @@ export default function LandLeadsAdminPage() {
                   </div>
                   <div className="mt-3 flex items-center gap-3 text-[11px] text-slate-400">
                     <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-green-500/40 border border-green-500/60"></span> Mastermind Zoom</span>
+                    <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-orange-500/40 border border-orange-500/60"></span> No-show</span>
                     <span className="text-slate-500">Seller property appointments live on the Shared Calendar.</span>
                   </div>
                 </div>
@@ -9628,11 +9642,11 @@ export default function LandLeadsAdminPage() {
                       {selAppts.map(l => (
                         <div key={l.id}>
                           <div className="flex items-center gap-2 mb-2">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-green-500/15 text-green-300 text-sm font-semibold">
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-sm font-semibold ${isNoShow(l) ? 'bg-orange-500/15 text-orange-300' : 'bg-green-500/15 text-green-300'}`}>
                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                               {fmtTime(l.form_data.appointment_at)}
                             </span>
-                            <span className="text-xs text-slate-400">{STATUS_CONFIG[mastermindStage(l)]?.label} with {zoomWith(l)}</span>
+                            <span className="text-xs text-slate-400">{isNoShow(l) ? 'No-show · needs rebook' : `${STATUS_CONFIG[mastermindStage(l)]?.label} with ${zoomWith(l)}`}</span>
                           </div>
                           {renderLeadCard(l)}
                         </div>
