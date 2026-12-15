@@ -2225,17 +2225,27 @@ export default function LandLeadsAdminPage() {
     } catch (e) { showToast('Could not complete: ' + (e?.message || e), 'error'); }
   };
   // Mastermind: no-show. Cancels the Zoom task (clears TJ's calendar), logs a
-  // note, and keeps the lead in Zoom Booked so it can be rebooked.
+  // note, auto-drops a follow-up CALL on the closer's calendar (next day 10am),
+  // and keeps the lead in Zoom Booked so it can be rebooked.
   const zoomNoShow = async (lead) => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       const open = (scheduledTasks || []).filter((t) => t.lead_id === lead.id && t.task_type === 'mastermind_zoom' && t.status === 'pending');
+      // The closer the Zoom was with (TJ) gets the follow-up; fall back to TJ.
+      const closerId = open.find((t) => t.assigned_to)?.assigned_to || tjUserId || null;
       for (const t of open) {
         await supabase.from('scheduled_tasks').update({ status: 'cancelled', completed_at: new Date().toISOString() }).eq('id', t.id);
       }
-      if (open.length) setScheduledTasks((prev) => prev.filter((t) => !open.some((o) => o.id === t.id)));
-      await supabase.from('lead_notes').insert({ lead_id: lead.id, user_id: user?.id || null, content: '[NO-SHOW] Missed the Zoom. Text + call to rebook.', mentioned_users: [] });
-      showToast('Marked no-show, rebook when they reply', 'success', lead.full_name || lead.name);
+      let kept = (scheduledTasks || []).filter((t) => !open.some((o) => o.id === t.id));
+      await supabase.from('lead_notes').insert({ lead_id: lead.id, user_id: user?.id || null, content: '[NO-SHOW] Missed the Zoom. Follow-up call auto-scheduled to rebook.', mentioned_users: [] });
+      // Auto follow-up call: next day at 10:00 (closer's local), on their calendar.
+      const due = new Date(); due.setDate(due.getDate() + 1); due.setHours(10, 0, 0, 0);
+      const name = lead.full_name || lead.name || 'Applicant';
+      const fu = { lead_id: lead.id, assigned_to: closerId, created_by: user?.id || currentUserId || null, task_type: 'callback', title: `Rebook call: ${name} (no-showed Zoom)`, description: 'Missed the Zoom. Call + text to rebook.', due_at: due.toISOString(), status: 'pending', priority: 'high', source: 'mastermind' };
+      const { data: fuRow } = await supabase.from('scheduled_tasks').insert(fu).select().single();
+      if (fuRow) kept = kept.concat([fuRow]);
+      setScheduledTasks(kept);
+      showToast('No-show. Follow-up call set for tomorrow 10am.', 'success', name);
     } catch (e) { showToast('Could not mark no-show: ' + (e?.message || e), 'error'); }
   };
   // Mastermind: move a booked Zoom to a new day/time. Updates the time on the
