@@ -7250,8 +7250,14 @@ export default function LandLeadsAdminPage() {
         {activeTab === 'ppc-inflow' && (
           <div className="space-y-6">
             {/* Conveyor belt: campaign follow-up calls that are due. Who to call, which
-                campaign, open the card, and clear it when done. */}
-            {(() => {
+                campaign, open the card, and clear it when done.
+                DISABLED 2026-12-16 per Jordan: gave no direction (didn't label
+                Mastermind vs land, didn't show whose call it was) and filled up
+                with seller-drip callbacks. Rework needed before re-enabling:
+                show task type + owner; route Mastermind follow-ups to TJ's
+                calendar in red instead of this pooled tray. */}
+            {(() => { return null; /* eslint-disable-line */
+              // eslint-disable-next-line no-unreachable
               const calls = (scheduledTasks || [])
                 .filter(t => t.status === 'pending' && t.lead_id && new Date(t.due_at) <= new Date() && (t.source === 'campaign' || /^campaign:/i.test(t.description || '') || /follow-?up call/i.test(t.title || '')))
                 .sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
