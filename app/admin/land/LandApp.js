@@ -5976,7 +5976,7 @@ export default function LandLeadsAdminPage() {
             const countFor = (tab) => {
               if (tab === 'needs-touch') { const n = needsTouchLeads().length; return n ? ` (${n})` : ''; }
               if (tab === 'unassigned') return ` (${unassignedLeads.length})`;
-              if (tab === 'ppc-inflow') return ` (${allLeads.filter(l => ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP', 'OFFER_CURATED'].includes(up(l)) && l.status !== 'archived' && !inCampaign(l) && (inflowDays <= 0 || (l.created_at && new Date(l.created_at).getTime() >= Date.now() - inflowDays * 86400000))).length})`;
+              if (tab === 'ppc-inflow') return ` (${allLeads.filter(l => ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP', 'OFFER_CURATED'].includes(up(l)) && l.status !== 'archived' && !inCampaign(l) && !isOfferReady(l) && (inflowDays <= 0 || (l.created_at && new Date(l.created_at).getTime() >= Date.now() - inflowDays * 86400000))).length})`;
               if (tab === 'appointment-set') return ` (${(scheduledTasks || []).filter(t => t.task_type === 'meeting').length})`;
               if (tab === 'offer-curated') return ` (${allLeads.filter(l => isOfferReady(l)).length})`;
               if (tab === 'offer-made') return ` (${allLeads.filter(l => ['OFFER_SENT', 'NEGOTIATING'].includes(up(l))).length})`;
@@ -7333,7 +7333,7 @@ export default function LandLeadsAdminPage() {
               (() => {
                 // Pipeline funnel tiles. Click any to jump straight to that bucket.
                 const statusOf = (l) => (l.pipeline_status || l.status || '').toUpperCase();
-                const inflow = allLeads.filter(l => ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP', 'OFFER_CURATED'].includes(statusOf(l)) && l.status !== 'archived' && !inCampaign(l) && (inflowDays <= 0 || (l.created_at && new Date(l.created_at).getTime() >= Date.now() - inflowDays * 86400000))).length;
+                const inflow = allLeads.filter(l => ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP', 'OFFER_CURATED'].includes(statusOf(l)) && l.status !== 'archived' && !inCampaign(l) && !isOfferReady(l) && (inflowDays <= 0 || (l.created_at && new Date(l.created_at).getTime() >= Date.now() - inflowDays * 86400000))).length;
                 const apptSet = (scheduledTasks || []).filter(t => t.task_type === 'meeting').length;
                 const offerReady = allLeads.filter(l => isOfferReady(l)).length;
                 const offerMade = allLeads.filter(l => ['OFFER_SENT', 'NEGOTIATING'].includes(statusOf(l))).length;
@@ -7428,6 +7428,8 @@ export default function LandLeadsAdminPage() {
                      OM-Search inflow-stage leads too (they also remain in the Subdivision
                      Inflow tab as a filtered view). */
                   .filter(l => (() => { const s = (l.pipeline_status || l.status || '').toUpperCase(); return ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP', 'OFFER_CURATED'].includes(s) && l.status !== 'archived'; })())
+                  // A lead with an offer ready lives in Offer Ready, not here — never both.
+                  .filter(l => !isOfferReady(l))
                   // Silently-dripping leads are worked from the campaign; repliers return here.
                   // When searching, don't hide campaign/enrolled leads — a name search must find anyone.
                   .filter(l => ppcSearch.trim() || !inCampaign(l))
