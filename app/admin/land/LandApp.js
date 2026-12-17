@@ -2693,8 +2693,9 @@ export default function LandLeadsAdminPage() {
     if (!currentUserRole) return;
     fetchAllData();
 
-    // Auto-refresh every 30 seconds (realtime fallback).
-    const interval = setInterval(fetchAllData, 30000);
+    // Auto-refresh fallback for when realtime misses. Kept tight (15s) so the
+    // board is never badly stale even if a websocket event is dropped.
+    const interval = setInterval(fetchAllData, 15000);
     // Instant refresh when you come back to the tab, so you never have to hit
     // reload to see what changed while you were away.
     const onVisible = () => { if (!document.hidden) fetchAllData(); };
@@ -4960,8 +4961,19 @@ export default function LandLeadsAdminPage() {
   useEffect(() => {
     const load = () => fetch('/api/monday/unread').then((r) => r.json()).then((j) => { if (j.ok) { setPartnerUnread(j.counts || {}); setPartnerFeed(j.recent || []); } }).catch(() => {});
     load();
-    const iv = setInterval(load, 120000);
+    const iv = setInterval(load, 60000);
     return () => clearInterval(iv);
+  }, []);
+  // Live partner thread: refresh the feed + red dots the instant a partner reply
+  // lands in partner_messages, instead of waiting for the 60s poll. (Needs
+  // partner_messages in the supabase_realtime publication — see migration.)
+  useEffect(() => {
+    const refresh = () => fetch('/api/monday/unread').then((r) => r.json()).then((j) => { if (j.ok) { setPartnerUnread(j.counts || {}); setPartnerFeed(j.recent || []); } }).catch(() => {});
+    const ch = supabase
+      .channel('partner-messages-live')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'partner_messages' }, refresh)
+      .subscribe();
+    return () => { supabase.removeChannel(ch); };
   }, []);
   const cancelTour = async (lead) => {
     if (!lead) return;
