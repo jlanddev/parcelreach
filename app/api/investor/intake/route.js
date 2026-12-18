@@ -113,7 +113,7 @@ async function bookMastermindZoom(sb, { lead, apptAt, apptLabel, apptTz, closerI
     const first = nmParts[0] || 'there';
     if (process.env.MASTERMIND_ZOOM_TEXTS === 'on' && lead.phone && !lead.sms_opt_out) {
       const whenTxt = apptLabel ? ` for ${apptLabel}` : '';
-      const msg = `Hi ${first}, you're all set${whenTxt} for your Go West Mastermind call. Reply YES to confirm your spot.`;
+      const msg = `Hey ${first}, it's TJ. Please reply YES here to confirm your Go West Mastermind call${whenTxt} and I'll send you over the Zoom link and booking confirmation.`;
       try {
         await sendMessage({ to: lead.phone, message: msg });
         const ts = new Date().toISOString();
