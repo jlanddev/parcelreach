@@ -157,6 +157,32 @@ export async function POST(request) {
           }
         } catch (e) { console.error('[PB webhook] tour package send failed', e); }
       }
+
+      // Mastermind Zoom confirm flow: a non-STOP reply from an applicant whose call
+      // is awaiting confirmation sends their Zoom link (Text 2) + marks them
+      // Confirmed on TJ's card. The link stayed out of Text 1 on purpose.
+      if (!STOP_WORDS.includes(text)) {
+        try {
+          const { data: mmCards } = await supabase.from('leads').select('id, full_name, name, form_data').in('id', dupIds);
+          const mm = (mmCards || []).find((l) => l.form_data && l.form_data.zoom_pending_confirm === true);
+          if (mm) {
+            const link = (mm.form_data || {}).zoom_join_url;
+            const msg = link
+              ? `You're confirmed for your Go West Mastermind call. Your Zoom link:\n${link}`
+              : `You're confirmed for your Go West Mastermind call. We'll text your Zoom link shortly.`;
+            const origin = new URL(request.url).origin;
+            await fetch(`${origin}/api/pb/send-sms`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ to: contactPhone, message: msg, leadId: mm.id }),
+            }).then(() => {}, () => {});
+            for (const l of (mmCards || [])) {
+              if (l.form_data && l.form_data.zoom_pending_confirm === true) {
+                await supabase.from('leads').update({ form_data: { ...l.form_data, zoom_pending_confirm: false, zoom_confirmed: true, zoom_confirmed_at: new Date().toISOString() } }).eq('id', l.id).then(() => {}, () => {});
+              }
+            }
+          }
+        } catch (e) { console.error('[PB webhook] mastermind confirm send failed', e); }
+      }
       // First inbound reply is a real connection, so a NEW lead becomes
       // In Contact (set both status fields so it shows everywhere).
       const cur = (lead.pipeline_status || lead.status || '').toUpperCase();

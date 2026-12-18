@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { reserveSlot, releaseSlot } from '@/lib/booking';
-import { createZoomMeeting } from '@/lib/zoom';
+import { createZoomMeeting, registerZoomRegistrant } from '@/lib/zoom';
 import { sendMessage } from '@/lib/projectBlue';
 import crypto from 'crypto';
 
@@ -66,12 +66,25 @@ async function bookMastermindZoom(sb, { lead, apptAt, apptLabel, apptTz, closerI
       durationMin: 60,
       timezone: tz,
       agenda: capital ? `Capital: ${capital}` : '',
+      registration: true,              // so we can register them -> Zoom emails the invite
     });
+
+    // Register the applicant so Zoom auto-emails them its calendar invite +
+    // confirmation. Their personal join link is what we store/text. Fails safe.
+    const nmParts = String(name || '').trim().split(/\s+/);
+    let joinUrl = zoom?.join_url || null;
+    if (zoom?.id && lead.email) {
+      const reg = await registerZoomRegistrant({
+        meetingId: zoom.id, email: lead.email,
+        firstName: nmParts[0] || 'Guest', lastName: nmParts.slice(1).join(' '),
+      });
+      if (reg?.join_url) joinUrl = reg.join_url;   // registrant link skips the reg page
+    }
 
     const descParts = [];
     if (apptLabel) descParts.push(apptLabel);
     if (capital) descParts.push(`Capital: ${capital}`);
-    if (zoom?.join_url) descParts.push(`Zoom: ${zoom.join_url}`);
+    if (joinUrl) descParts.push(`Zoom: ${joinUrl}`);
     if (why) descParts.push(String(why).slice(0, 180));
     await sb.from('scheduled_tasks').insert([{
       lead_id: lead.id,
@@ -86,19 +99,21 @@ async function bookMastermindZoom(sb, { lead, apptAt, apptLabel, apptTz, closerI
       source: 'mastermind',
     }]);
 
-    // 2) Save the Zoom link on the lead so the card + reminders can reach it.
-    if (zoom?.join_url) {
-      const nextFd = { ...(lead.form_data || {}), zoom_join_url: zoom.join_url, zoom_meeting_id: String(zoom.id || '') };
-      await sb.from('leads').update({ form_data: nextFd }).eq('id', lead.id).then(() => {}, () => {});
-    }
+    // 2) Save the Zoom link on the lead + arm the "reply YES to confirm" state so
+    // the inbound webhook knows to send the link when they reply.
+    const nextFd = { ...(lead.form_data || {}) };
+    if (joinUrl) { nextFd.zoom_join_url = joinUrl; nextFd.zoom_meeting_id = String(zoom.id || ''); }
+    nextFd.zoom_pending_confirm = true;
+    nextFd.appointment_tz_abbr = String(apptTz || '').includes('/') ? '' : String(apptTz || 'CT').toUpperCase();
+    await sb.from('leads').update({ form_data: nextFd }).eq('id', lead.id).then(() => {}, () => {});
 
-    // 3) Text the applicant their Zoom link (transactional confirmation). Gated by
+    // 3) Text 1 = "you're all set, reply YES to confirm" (NO link yet; the link
+    // goes out on their YES, handled in the PB webhook). Gated by
     // MASTERMIND_ZOOM_TEXTS=on so nothing auto-sends until Jordan has tested it.
-    // Reminders (24h + 1h before) are handled by the campaigns cron.
-    const first = String(name || '').trim().split(/\s+/)[0] || 'there';
-    if (process.env.MASTERMIND_ZOOM_TEXTS === 'on' && zoom?.join_url && lead.phone && !lead.sms_opt_out) {
-      const whenTxt = apptLabel ? ` on ${apptLabel}` : '';
-      const msg = `Hi ${first}, you're booked for your Go West Mastermind call${whenTxt}. Join here: ${zoom.join_url}. Talk soon.`;
+    const first = nmParts[0] || 'there';
+    if (process.env.MASTERMIND_ZOOM_TEXTS === 'on' && lead.phone && !lead.sms_opt_out) {
+      const whenTxt = apptLabel ? ` for ${apptLabel}` : '';
+      const msg = `Hi ${first}, you're all set${whenTxt} for your Go West Mastermind call. Reply YES to confirm your spot.`;
       try {
         await sendMessage({ to: lead.phone, message: msg });
         const ts = new Date().toISOString();
