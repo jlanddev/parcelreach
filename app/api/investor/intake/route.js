@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { reserveSlot, releaseSlot } from '@/lib/booking';
+import { createZoomMeeting } from '@/lib/zoom';
+import { sendMessage } from '@/lib/projectBlue';
 import crypto from 'crypto';
 
 const GOWEST_BOOKING_KEY = 'go-west';
@@ -51,12 +53,25 @@ async function sendGoWestCapi(opts) {
 // Its own task_type 'mastermind_zoom' keeps it on his My Calendar while staying
 // off the seller Appt Set month calendar (which filters task_type === 'meeting').
 // Best-effort: a failure here never breaks the application submit.
-async function bookMastermindZoom(sb, { lead, apptAt, apptLabel, closerId, name, why, capital }) {
+async function bookMastermindZoom(sb, { lead, apptAt, apptLabel, apptTz, closerId, name, why, capital }) {
   if (!apptAt || !lead?.id) return;
   try {
+    // 1) Create a UNIQUE Zoom room for this call (fails safe -> null, booking still logs).
+    const tzMap = { ET: 'America/New_York', CT: 'America/Chicago', MT: 'America/Denver', PT: 'America/Los_Angeles' };
+    // apptTz may be a full IANA zone ("America/Chicago") or an abbreviation ("CT").
+    const tz = String(apptTz || '').includes('/') ? apptTz : (tzMap[String(apptTz || 'CT').toUpperCase()] || 'America/Chicago');
+    const zoom = await createZoomMeeting({
+      topic: `Go West Mastermind Call - ${name || 'Applicant'}`,
+      startTimeISO: apptAt,
+      durationMin: 60,
+      timezone: tz,
+      agenda: capital ? `Capital: ${capital}` : '',
+    });
+
     const descParts = [];
     if (apptLabel) descParts.push(apptLabel);
     if (capital) descParts.push(`Capital: ${capital}`);
+    if (zoom?.join_url) descParts.push(`Zoom: ${zoom.join_url}`);
     if (why) descParts.push(String(why).slice(0, 180));
     await sb.from('scheduled_tasks').insert([{
       lead_id: lead.id,
@@ -70,6 +85,26 @@ async function bookMastermindZoom(sb, { lead, apptAt, apptLabel, closerId, name,
       priority: 'normal',
       source: 'mastermind',
     }]);
+
+    // 2) Save the Zoom link on the lead so the card + reminders can reach it.
+    if (zoom?.join_url) {
+      const nextFd = { ...(lead.form_data || {}), zoom_join_url: zoom.join_url, zoom_meeting_id: String(zoom.id || '') };
+      await sb.from('leads').update({ form_data: nextFd }).eq('id', lead.id).then(() => {}, () => {});
+    }
+
+    // 3) Text the applicant their Zoom link (transactional confirmation). Gated by
+    // MASTERMIND_ZOOM_TEXTS=on so nothing auto-sends until Jordan has tested it.
+    // Reminders (24h + 1h before) are handled by the campaigns cron.
+    const first = String(name || '').trim().split(/\s+/)[0] || 'there';
+    if (process.env.MASTERMIND_ZOOM_TEXTS === 'on' && zoom?.join_url && lead.phone && !lead.sms_opt_out) {
+      const whenTxt = apptLabel ? ` on ${apptLabel}` : '';
+      const msg = `Hi ${first}, you're booked for your Go West Mastermind call${whenTxt}. Join here: ${zoom.join_url}. Talk soon.`;
+      try {
+        await sendMessage({ to: lead.phone, message: msg });
+        const ts = new Date().toISOString();
+        await sb.from('activities').insert({ lead_id: lead.id, activity_type: 'TEXT', direction: 'OUTBOUND', outcome: 'SENT', message_content: msg, created_at: ts, read_at: ts }).then(() => {}, () => {});
+      } catch (e) { console.error('[investor intake] mastermind confirm text failed', e?.message); }
+    }
   } catch (e) {
     console.error('[investor intake] mastermind zoom task failed', e?.message || e);
   }
@@ -263,7 +298,7 @@ export async function POST(request) {
         return NextResponse.json({ ok: false, error: err2.message }, { status: 500, headers: cors });
       }
       await linkBookingLead(sb, bookingId, lead2.id);
-      await bookMastermindZoom(sb, { lead: lead2, apptAt, apptLabel, closerId, name, why, capital: application.capital });
+      await bookMastermindZoom(sb, { lead: lead2, apptAt, apptLabel, apptTz, closerId, name, why, capital: application.capital });
       return NextResponse.json({ ok: true, leadId: lead2.id, scheduled }, { headers: cors });
     }
 
@@ -272,7 +307,7 @@ export async function POST(request) {
     // task_type 'mastermind_zoom', so it shows on his My Calendar but never on the
     // seller Appt Set month calendar or count).
     await linkBookingLead(sb, bookingId, lead.id);
-    await bookMastermindZoom(sb, { lead, apptAt, apptLabel, closerId, name, why, capital: application.capital });
+    await bookMastermindZoom(sb, { lead, apptAt, apptLabel, apptTz, closerId, name, why, capital: application.capital });
 
     return NextResponse.json({ ok: true, leadId: lead.id, scheduled }, { headers: cors });
   } catch (err) {

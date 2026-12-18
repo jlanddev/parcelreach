@@ -246,6 +246,52 @@ async function run(request) {
     }
   } catch (e) { console.error('[campaign run] reminders failed', e?.message); }
 
+  // ---- MASTERMIND ZOOM reminders: text the applicant their Zoom link 24h and 1h
+  // before the call. Transactional (tied to a booked Zoom), scans the closer's
+  // 'mastermind_zoom' tasks, one text per lead per run, each reminder once
+  // ([mm-reminded:i]). Gated by MASTERMIND_ZOOM_TEXTS=on so nothing sends until
+  // Jordan has tested it. Respects opt-out + the send window. ----
+  try {
+    if (process.env.MASTERMIND_ZOOM_TEXTS === 'on') {
+      const MM_REM = [{ i: 0, H: 24 }, { i: 1, H: 1 }]; // 24h + 1h before
+      const soonMm = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+      const TZ_BY_ABBR2 = { ET: 'America/New_York', CT: 'America/Chicago', MT: 'America/Denver', PT: 'America/Los_Angeles' };
+      const { data: zooms } = await supabase.from('scheduled_tasks')
+        .select('id, lead_id, due_at, description')
+        .eq('task_type', 'mastermind_zoom').eq('status', 'pending')
+        .gte('due_at', now).lte('due_at', soonMm).limit(50);
+      for (const z of zooms || []) {
+        if (!z.lead_id || perLeadSent.has(z.lead_id)) continue;
+        const hoursUntil = (new Date(z.due_at).getTime() - Date.now()) / 3600000;
+        let pick = null;
+        for (const r of MM_REM) {
+          if (hoursUntil <= r.H && !(z.description || '').includes(`[mm-reminded:${r.i}]`)) {
+            if (!pick || r.H > pick.H) pick = r;
+          }
+        }
+        if (!pick) continue;
+        const { data: lead } = await supabase.from('leads').select('full_name, name, phone, sms_opt_out, form_data').eq('id', z.lead_id).maybeSingle();
+        if (!lead?.phone || lead.sms_opt_out) continue;
+        const link = lead.form_data?.zoom_join_url || (String(z.description || '').match(/Zoom:\s*(https?:\/\/\S+)/i) || [])[1];
+        if (!link) continue; // no link -> nothing useful to remind with
+        const first = String(lead.full_name || lead.name || '').trim().split(/\s+/)[0] || 'there';
+        const tzAbbr = (lead.form_data?.appointment_tz_abbr || 'CT');
+        const tz = TZ_BY_ABBR2[String(tzAbbr).toUpperCase()] || (String(lead.form_data?.appointment_tz || '').includes('/') ? lead.form_data.appointment_tz : 'America/Chicago');
+        const tLabel = new Date(z.due_at).toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' });
+        const msg = pick.H >= 24
+          ? `Hi ${first}, reminder: your Go West Mastermind call is tomorrow at ${tLabel} ${tzAbbr}. Join here: ${link}`
+          : `Hi ${first}, your Go West Mastermind call is in about an hour (${tLabel} ${tzAbbr}). Join here: ${link}`;
+        perLeadSent.add(z.lead_id);
+        if (remindersDry || !canSendNow()) { preview.push({ lead_id: z.lead_id, name: lead.full_name || lead.name || 'Applicant', phone: lead.phone, message: `[MM REMINDER] ${msg}` }); continue; }
+        await sendMessage({ to: lead.phone, message: msg });
+        const ri = new Date().toISOString();
+        await supabase.from('activities').insert({ lead_id: z.lead_id, activity_type: 'TEXT', direction: 'OUTBOUND', outcome: 'SENT', message_content: msg, created_at: ri, read_at: ri }).then(() => {}, () => {});
+        await supabase.from('scheduled_tasks').update({ description: `${z.description || ''} [mm-reminded:${pick.i}]`.trim() }).eq('id', z.id);
+        reminded++;
+      }
+    }
+  } catch (e) { console.error('[campaign run] mastermind zoom reminders failed', e?.message); }
+
   // ---- Buyer TOUR reminders: before_tour / after_tour steps from each property's
   // editable sequence (tour_sequences), NOT hardcoded. Each step fires once per
   // tour (tracked in form_data.tour_reminders_sent), at tour_at -/+ its hours.
