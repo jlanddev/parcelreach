@@ -60,20 +60,22 @@ async function bookMastermindZoom(sb, { lead, apptAt, apptLabel, apptTz, closerI
     const tzMap = { ET: 'America/New_York', CT: 'America/Chicago', MT: 'America/Denver', PT: 'America/Los_Angeles' };
     // apptTz may be a full IANA zone ("America/Chicago") or an abbreviation ("CT").
     const tz = String(apptTz || '').includes('/') ? apptTz : (tzMap[String(apptTz || 'CT').toUpperCase()] || 'America/Chicago');
+    // Zoom-invite-email mode is opt-in (needs the meeting:write:registrant scope).
+    // Off by default -> no registration required, so the base join_url is a clean
+    // one-click link we text. On -> register the attendee so Zoom emails the invite.
+    const useReg = process.env.MASTERMIND_ZOOM_EMAIL === 'on';
     const zoom = await createZoomMeeting({
       topic: `Go West Mastermind Call - ${name || 'Applicant'}`,
       startTimeISO: apptAt,
       durationMin: 60,
       timezone: tz,
       agenda: capital ? `Capital: ${capital}` : '',
-      registration: true,              // so we can register them -> Zoom emails the invite
+      registration: useReg,
     });
 
-    // Register the applicant so Zoom auto-emails them its calendar invite +
-    // confirmation. Their personal join link is what we store/text. Fails safe.
     const nmParts = String(name || '').trim().split(/\s+/);
     let joinUrl = zoom?.join_url || null;
-    if (zoom?.id && lead.email) {
+    if (useReg && zoom?.id && lead.email) {
       const reg = await registerZoomRegistrant({
         meetingId: zoom.id, email: lead.email,
         firstName: nmParts[0] || 'Guest', lastName: nmParts.slice(1).join(' '),
