@@ -48,6 +48,7 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
   const [dismissing, setDismissing] = useState(false);
   const [showSeq, setShowSeq] = useState(false);
   const [agentsOpen, setAgentsOpen] = useState(false);
+  const [tourCalMonth, setTourCalMonth] = useState(() => new Date()); // property tour calendar
 
   const STAGES = (stages && stages.length) ? stages : DEFAULT_STAGES;
   const STAGE_VALUES = STAGES.map((s) => s.value);
@@ -251,6 +252,85 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
           )}
         </div>
       )}
+
+      {/* PROPERTY TOUR CALENDAR: this property's booked tours on a month grid.
+          Green = confirmed (buyer replied), orange = not confirmed yet. */}
+      {activeProp !== '__all__' && activeProp !== '__none__' && (() => {
+        const CT = 'America/Chicago';
+        const tours = buyers.filter(inProp).map((b) => {
+          const fd = b.form_data || {};
+          if (!fd.tour_at) return null;
+          const d = new Date(fd.tour_at);
+          if (isNaN(d.getTime())) return null;
+          const parts = new Intl.DateTimeFormat('en-US', { timeZone: CT, year: 'numeric', month: '2-digit', day: '2-digit' })
+            .formatToParts(d).reduce((o, p) => (o[p.type] = p.value, o), {});
+          return {
+            b, name: b.full_name || b.name || 'Buyer',
+            y: Number(parts.year), mo: Number(parts.month), dy: Number(parts.day),
+            confirmed: fd.tour_pending_info === false,
+            timeLabel: d.toLocaleTimeString('en-US', { timeZone: CT, hour: 'numeric', minute: '2-digit' }),
+          };
+        }).filter(Boolean);
+        const byDay = {};
+        tours.forEach((t) => { const k = `${t.y}-${t.mo}-${t.dy}`; (byDay[k] = byDay[k] || []).push(t); });
+        const year = tourCalMonth.getFullYear();
+        const month = tourCalMonth.getMonth(); // 0-based
+        const monthLabel = tourCalMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+        const firstDow = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const cells = [];
+        for (let i = 0; i < firstDow; i++) cells.push(null);
+        for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+        const inMonth = tours.filter((t) => t.y === year && t.mo === month + 1);
+        const confCount = inMonth.filter((t) => t.confirmed).length;
+        const pendCount = inMonth.length - confCount;
+        const nowP = new Intl.DateTimeFormat('en-US', { timeZone: CT, year: 'numeric', month: '2-digit', day: '2-digit' })
+          .formatToParts(new Date()).reduce((o, p) => (o[p.type] = p.value, o), {});
+        const todayKey = `${Number(nowP.year)}-${Number(nowP.month)}-${Number(nowP.day)}`;
+        return (
+          <div className="mb-5 bg-slate-900/40 border border-slate-700/60 rounded-2xl p-4">
+            <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <button onClick={() => setTourCalMonth(new Date(year, month - 1, 1))} className="w-7 h-7 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-700/50">‹</button>
+                <div className="font-bold text-white">{monthLabel} · tours</div>
+                <button onClick={() => setTourCalMonth(new Date(year, month + 1, 1))} className="w-7 h-7 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-700/50">›</button>
+                <button onClick={() => setTourCalMonth(new Date())} className="ml-1 text-xs text-slate-400 hover:text-white underline">Today</button>
+              </div>
+              <div className="flex items-center gap-3 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-emerald-300"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Confirmed {confCount}</span>
+                <span className="inline-flex items-center gap-1.5 text-amber-300"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Not confirmed {pendCount}</span>
+              </div>
+            </div>
+            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-slate-500 mb-1">
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <div key={d}>{d}</div>)}
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+              {cells.map((d, i) => {
+                if (d === null) return <div key={'e' + i} />;
+                const key = `${year}-${month + 1}-${d}`;
+                const list = (byDay[key] || []).sort((a, b) => a.timeLabel.localeCompare(b.timeLabel));
+                const isToday = key === todayKey;
+                return (
+                  <div key={d} className={`min-h-[60px] rounded-lg border p-1 ${isToday ? 'border-blue-500/60 bg-blue-500/5' : 'border-slate-700/50 bg-slate-800/30'}`}>
+                    <div className={`text-[10px] mb-0.5 ${isToday ? 'text-blue-300 font-bold' : 'text-slate-500'}`}>{d}</div>
+                    <div className="space-y-0.5">
+                      {list.slice(0, 3).map((t, j) => (
+                        <button key={j} onClick={() => onOpenLead && onOpenLead(t.b)}
+                          title={`${t.name} · ${t.timeLabel}${t.confirmed ? ' · Confirmed' : ' · Not confirmed'}`}
+                          className={`w-full truncate text-left text-[10px] leading-tight px-1 py-0.5 rounded border ${t.confirmed ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200' : 'bg-amber-500/20 border-amber-500/40 text-amber-200'}`}>
+                          {t.timeLabel} {t.name.split(/\s+/)[0]}
+                        </button>
+                      ))}
+                      {list.length > 3 && <div className="text-[9px] text-slate-500 pl-1">+{list.length - 3} more</div>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {tours.length === 0 && <div className="text-xs text-slate-500 mt-2">No tours booked for this property yet.</div>}
+          </div>
+        );
+      })()}
 
       {/* NEEDS RESPONSE: buyers who replied and are waiting on us */}
       {needsResponse.length > 0 && (
