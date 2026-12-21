@@ -212,6 +212,7 @@ export async function POST(request) {
       landing_url: body.landing_url || body.event_source_url || null,
       referrer: body.referrer || null,
       first_touch_at: body.first_touch_at || null,
+      headline_variant: body.headline_variant || null, // which landing headline (A/B test ?h=)
     };
 
     const sb = supabaseAdmin();
