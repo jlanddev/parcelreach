@@ -2220,6 +2220,14 @@ export default function LandLeadsAdminPage() {
         await supabase.from('scheduled_tasks').update({ status: 'completed', completed_at: nowIso, completed_by: user?.id || null }).eq('id', t.id);
       }
       if (open.length) setScheduledTasks((prev) => prev.filter((t) => !open.some((o) => o.id === t.id)));
+      // Clear any stale no-show flag so the calendar can't stay orange after a
+      // completion (the color reads live stage now, but keep the data clean too).
+      if (lead.form_data && lead.form_data.zoom_no_show) {
+        const doneFd = { ...(lead.form_data || {}), zoom_no_show: false };
+        await supabase.from('leads').update({ form_data: doneFd }).eq('id', lead.id);
+        setInvestorLeadsData((prev) => prev.map((l) => l.id === lead.id ? { ...l, form_data: doneFd } : l));
+        setRawLeads((prev) => prev.map((l) => l.id === lead.id ? { ...l, form_data: doneFd } : l));
+      }
       await updateLeadStatus(lead.id, 'ZOOM_COMPLETED');
       showToast('Zoom marked completed', 'success', lead.full_name || lead.name);
     } catch (e) { showToast('Could not complete: ' + (e?.message || e), 'error'); }
@@ -5984,7 +5992,7 @@ export default function LandLeadsAdminPage() {
               ? ['vbb-queue', 'shared-calendar', 'follow-up', 'lost', 'activity-log', 'organizations', 'subdivision-inflow', 'all-leads', 'unassigned', 'archive', 'create-lead', 'export', 'session-analytics', 'partners', 'om-search', 'investors', 'changelog']
               : ['shared-calendar', 'follow-up', 'lost', 'subdivision-inflow', 'all-leads', 'investors'];
             const up = (l) => (l.pipeline_status || l.status || '').toUpperCase();
-            const labelFor = (tab) => tab === 'dispo-center' ? 'Dispo Center' : tab === 'vbb-queue' ? 'Google Upload Queue' : tab === 'needs-touch' ? 'Needs a Touch' : tab === 'ppc-inflow' ? 'PPC Inflow' : tab === 'appointment-set' ? 'Mapped & Appointment Set' : tab === 'offer-curated' ? 'Offer Ready' : tab === 'offer-made' ? 'Offer Made' : tab === 'agreement-sent' ? 'Signed Contracts' : tab === 'om-search' ? 'OM Search' : tab === 'changelog' ? 'Change Log' : tab === 'campaigns' ? 'Follow-Up Campaigns' : tab === 'shared-calendar' ? 'Shared Calendar' : tab === 'activity-log' ? 'Activity Log' : tab === 'session-analytics' ? 'Session Analytics' : tab === 'subdivision-inflow' ? 'Subdivision Inflow' : tab === 'archive' ? 'Archive' : tab === 'export' ? 'Export CSV' : tab === 'follow-up' ? 'Follow-Up' : tab === 'lost' ? 'Lost' : tab === 'partners' ? 'Partners' : tab === 'investors' ? 'Mastermind' : tab === 'organizations' ? 'Organizations' : tab === 'unassigned' ? 'Unassigned' : tab === 'create-lead' ? 'Create Lead' : tab === 'all-leads' ? 'All Leads' : tab.replace('-', ' ');
+            const labelFor = (tab) => tab === 'dispo-center' ? 'Dispo Center' : tab === 'vbb-queue' ? 'Google Upload Queue' : tab === 'needs-touch' ? 'Needs a Touch' : tab === 'ppc-inflow' ? 'PPC Inflow' : tab === 'appointment-set' ? 'Appointment Set' : tab === 'offer-curated' ? 'Offer Ready' : tab === 'offer-made' ? 'Offer Made' : tab === 'agreement-sent' ? 'Signed Contracts' : tab === 'om-search' ? 'OM Search' : tab === 'changelog' ? 'Change Log' : tab === 'campaigns' ? 'Follow-Up Campaigns' : tab === 'shared-calendar' ? 'Shared Calendar' : tab === 'activity-log' ? 'Activity Log' : tab === 'session-analytics' ? 'Session Analytics' : tab === 'subdivision-inflow' ? 'Subdivision Inflow' : tab === 'archive' ? 'Archive' : tab === 'export' ? 'Export CSV' : tab === 'follow-up' ? 'Follow-Up' : tab === 'lost' ? 'Lost' : tab === 'partners' ? 'Partners' : tab === 'investors' ? 'Mastermind' : tab === 'organizations' ? 'Organizations' : tab === 'unassigned' ? 'Unassigned' : tab === 'create-lead' ? 'Create Lead' : tab === 'all-leads' ? 'All Leads' : tab.replace('-', ' ');
             const countFor = (tab) => {
               if (tab === 'needs-touch') { const n = needsTouchLeads().length; return n ? ` (${n})` : ''; }
               if (tab === 'unassigned') return ` (${unassignedLeads.length})`;
@@ -7353,7 +7361,7 @@ export default function LandLeadsAdminPage() {
                 const tiles = [
                   { label: 'PPC Inflow',             count: inflow,       tab: 'ppc-inflow',      color: 'orange'  },
                   { label: 'Offer Ready',            count: offerReady,   tab: 'offer-curated',   color: 'amber'   },
-                  { label: 'Mapped & Appt Set',      count: apptSet,      tab: 'appointment-set', color: 'green'   },
+                  { label: 'Appointment Set',         count: apptSet,      tab: 'appointment-set', color: 'green'   },
                   { label: 'Offer Made',             count: offerMade,    tab: 'offer-made',      color: 'purple'  },
                   { label: 'Signed Contracts',       count: signed,       tab: 'agreement-sent',  color: 'emerald' },
                 ];
@@ -7524,7 +7532,33 @@ export default function LandLeadsAdminPage() {
           // plus any shared ("Everyone") appointment, so his seller calendar stays
           // blank until something is actually his. Shared appts (no assignee) show
           // to everyone.
-          const meetings = (scheduledTasks || []).filter(t => t.task_type === 'meeting').filter(t => canSeeAllSellerAppts || t.assigned_to === currentUserId || !t.assigned_to);
+          // This is the one central appointment calendar. It shows EVERY kind of
+          // real appointment, not just seller meetings: seller "Appt Set" meetings,
+          // Mastermind Zooms, and scheduled follow-up/discovery calls. (It used to
+          // filter to task_type==='meeting' only, which is why Mastermind Zooms and
+          // follow-ups set on a lead never showed up here.) Per-user visibility is
+          // unchanged: Jordan/Anthony see all; everyone else (TJ) sees their own +
+          // shared, so TJ's Land and Mastermind appointments both land here.
+          const APPT_TYPES = ['meeting', 'mastermind_zoom', 'callback', 'discovery_call', 'follow_up_call'];
+          const meetings = (scheduledTasks || []).filter(t => APPT_TYPES.includes(t.task_type)).filter(t => canSeeAllSellerAppts || t.assigned_to === currentUserId || !t.assigned_to);
+          // Resolve a task's lead across every pool (mastermind leads live in
+          // investorLeadsData, not allLeads).
+          const apptLeadOf = (t) => allLeads.find(l => l.id === t.lead_id) || rawLeads.find(l => l.id === t.lead_id) || (investorLeadsData || []).find(l => l.id === t.lead_id) || null;
+          // Color by kind + live stage so the calendar reads at a glance and stays
+          // correct as leads move: green = seller appt, indigo = Mastermind Zoom
+          // (orange if no-showed, grey once done), amber = follow-up/call.
+          const apptStyle = (t) => {
+            if (t.task_type === 'mastermind_zoom') {
+              const l = apptLeadOf(t);
+              const st = l ? mastermindStage(l) : 'ZOOM_BOOKED';
+              if (l && st === 'ZOOM_BOOKED' && l.form_data && l.form_data.zoom_no_show) return 'bg-orange-500/20 border border-orange-500/40 text-orange-200';
+              if (st !== 'ZOOM_BOOKED') return 'bg-slate-500/20 border border-slate-500/50 text-slate-300';
+              return 'bg-indigo-500/20 border border-indigo-500/40 text-indigo-200';
+            }
+            if (t.task_type === 'meeting') return 'bg-green-500/20 border border-green-500/40 text-green-200';
+            return 'bg-amber-500/20 border border-amber-500/40 text-amber-200';
+          };
+          const apptKind = (t) => t.task_type === 'mastermind_zoom' ? 'Mastermind Zoom' : t.task_type === 'meeting' ? 'Appointment' : 'Follow-up call';
           const byDay = {};
           meetings.forEach(t => { if (!t.due_at) return; const k = new Date(t.due_at).toDateString(); (byDay[k] = byDay[k] || []).push(t); });
           const first = new Date(calMonth.getFullYear(), calMonth.getMonth(), 1);
@@ -7546,9 +7580,15 @@ export default function LandLeadsAdminPage() {
               <div className="bg-gradient-to-br from-green-500/10 to-emerald-600/5 border border-green-500/40 rounded-xl p-6">
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div>
-                    <h2 className="text-2xl font-bold text-green-300">Mapped &amp; Appointment Set</h2>
-                    <p className="text-slate-400 text-sm mt-1">Confirmed, mapped, and on the calendar. {totalThisMonth} appointment{totalThisMonth === 1 ? '' : 's'} in {monthLabel}. Appointments stay 30 min apart.</p>
-                    <p className="text-slate-500 text-xs mt-1">On each appointment: <span className="text-emerald-400">Complete</span> to add notes + advance, <span className="text-slate-300">Reschedule</span>, or <span className="text-red-400">No-show</span> &rarr; Follow-Up with a reschedule task.</p>
+                    <h2 className="text-2xl font-bold text-green-300">Appointment Set</h2>
+                    <p className="text-slate-400 text-sm mt-1">Every appointment in one place: seller appointments, Mastermind Zooms, and follow-up calls. {totalThisMonth} appointment{totalThisMonth === 1 ? '' : 's'} in {monthLabel}.{canSeeAllSellerAppts ? '' : ' Showing yours.'}</p>
+                    <div className="flex items-center gap-3 flex-wrap text-[11px] text-slate-400 mt-2">
+                      <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-green-500/40 border border-green-500/60"></span> Seller appt</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-indigo-500/40 border border-indigo-500/60"></span> Mastermind Zoom</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-amber-500/40 border border-amber-500/60"></span> Follow-up call</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-orange-500/40 border border-orange-500/60"></span> No-show</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-slate-500/40 border border-slate-500/60"></span> Done</span>
+                    </div>
                   </div>
                   <button onClick={() => setReminderOpen(true)} className="flex-shrink-0 text-sm font-semibold px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 inline-flex items-center gap-1.5">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>
@@ -7599,7 +7639,7 @@ export default function LandLeadsAdminPage() {
                               const lead = allLeads.find(l => l.id === t.lead_id);
                               const nm = lead?.full_name || lead?.name || t.title || 'Appt';
                               return (
-                                <span key={t.id} className="block rounded bg-green-500/20 border border-green-500/40 text-green-200 text-[10px] leading-tight px-1 py-0.5 truncate" title={`${fmtTime(t.due_at)} ${nm}`}>
+                                <span key={t.id} className={`block rounded text-[10px] leading-tight px-1 py-0.5 truncate ${apptStyle(t)}`} title={`${fmtTime(t.due_at)} ${nm} · ${apptKind(t)}`}>
                                   <span className="font-semibold">{fmtTime(t.due_at)}</span> {nm}
                                 </span>
                               );
@@ -7678,7 +7718,7 @@ export default function LandLeadsAdminPage() {
                     <div className="space-y-4">
                       {selMeetings.map(t => {
                         const isBlock = /^BLOCKED/i.test(t.title || '');
-                        const lead = allLeads.find(l => l.id === t.lead_id) || rawLeads.find(l => l.id === t.lead_id);
+                        const lead = allLeads.find(l => l.id === t.lead_id) || rawLeads.find(l => l.id === t.lead_id) || (investorLeadsData || []).find(l => l.id === t.lead_id);
                         const who = t.assigned_to && usersById[t.assigned_to] ? usersById[t.assigned_to].split(' ')[0] : null;
                         if (isBlock) {
                           return (
@@ -7686,6 +7726,26 @@ export default function LandLeadsAdminPage() {
                               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-600/60 text-slate-200 text-sm font-semibold">{fmtTime(t.due_at)}</span>
                               <span className="text-sm text-slate-300">{(t.title || '').replace(/^BLOCKED\s*[—-]\s*/i, '') || 'Blocked'} <span className="text-slate-500">· blocked</span></span>
                               <button onClick={async () => { await supabase.from('scheduled_tasks').update({ status: 'cancelled' }).eq('id', t.id); setScheduledTasks(prev => prev.filter(x => x.id !== t.id)); }} className="ml-auto text-xs text-slate-400 hover:text-red-300">Remove</button>
+                            </div>
+                          );
+                        }
+                        // Mastermind Zooms and follow-up calls render as their own
+                        // appointment entry here (so the calendar is central), but
+                        // their outcome actions live on the lead card / Mastermind
+                        // tab, not the seller Complete/Offer flow below.
+                        if (t.task_type !== 'meeting') {
+                          return (
+                            <div key={t.id}>
+                              <div className="flex items-center gap-2 mb-2">
+                                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-sm font-semibold ${apptStyle(t)}`}>
+                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                                  {fmtTime(t.due_at)}
+                                </span>
+                                <span className="text-xs text-slate-400">{apptKind(t)}{who ? ` with ${who}` : ''}</span>
+                              </div>
+                              {lead ? renderLeadCard(lead) : (
+                                <div className="text-sm text-slate-500 border border-slate-700 rounded-lg p-3">{t.title || 'Appointment'}</div>
+                              )}
                             </div>
                           );
                         }
@@ -9488,8 +9548,20 @@ export default function LandLeadsAdminPage() {
           }
           const zoomWith = (l) => zoomWithByLead[l.id] || 'TJ';
           // A Zoom marked no-show shows ORANGE on the calendar (vs green) until it's
-          // rebooked. Flagged on the lead by zoomNoShow, cleared by rescheduleZoom.
-          const isNoShow = (l) => !!(l.form_data && l.form_data.zoom_no_show);
+          // rebooked. Keyed off the LIVE stage so it can never get stuck: a lead is
+          // only "no-show" while still in Zoom Booked; once it advances (Zoom
+          // Completed, Offer Made, etc.) the flag is ignored. (Bug fix: Robert
+          // stayed orange after being marked completed because the old version read
+          // the cached flag alone.)
+          const isNoShow = (l) => mastermindStage(l) === 'ZOOM_BOOKED' && !!(l.form_data && l.form_data.zoom_no_show);
+          // Calendar color tracks the live stage so it updates as the lead moves:
+          // orange = no-show (still Zoom Booked), grey = done/advanced (Completed,
+          // Offer Made, Signed), green = upcoming booked Zoom.
+          const zoomCellStyle = (l) => {
+            if (isNoShow(l)) return 'bg-orange-500/25 border border-orange-500/50 text-orange-200';
+            if (mastermindStage(l) !== 'ZOOM_BOOKED') return 'bg-slate-500/20 border border-slate-500/50 text-slate-300';
+            return 'bg-green-500/20 border border-green-500/40 text-green-200';
+          };
           // Stage counts for the tab row.
           const countFor = (val) => all.filter((l) => mastermindStage(l) === val).length;
           const stageTabs = [{ value: 'ALL', label: 'All' }, ...MASTERMIND_STAGES];
@@ -9631,7 +9703,7 @@ export default function LandLeadsAdminPage() {
                             {dayAppts.slice(0, 3).map(l => {
                               const ns = isNoShow(l);
                               return (
-                              <span key={l.id} className={`block rounded text-[10px] leading-tight px-1 py-0.5 truncate ${ns ? 'bg-orange-500/25 border border-orange-500/50 text-orange-200' : 'bg-green-500/20 border border-green-500/40 text-green-200'}`} title={`${fmtTime(l.form_data.appointment_at)} ${l.name || l.full_name || 'Applicant'}${ns ? ' (no-show)' : ' (Mastermind)'}`}>
+                              <span key={l.id} className={`block rounded text-[10px] leading-tight px-1 py-0.5 truncate ${zoomCellStyle(l)}`} title={`${fmtTime(l.form_data.appointment_at)} ${l.name || l.full_name || 'Applicant'}${ns ? ' (no-show)' : ' (Mastermind)'}`}>
                                 <span className="font-semibold">{fmtTime(l.form_data.appointment_at)}</span> {l.name || l.full_name || 'Applicant'}{ns ? ' · no-show' : ''}
                               </span>
                               );
@@ -9662,7 +9734,7 @@ export default function LandLeadsAdminPage() {
                       {selAppts.map(l => (
                         <div key={l.id}>
                           <div className="flex items-center gap-2 mb-2">
-                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-sm font-semibold ${isNoShow(l) ? 'bg-orange-500/15 text-orange-300' : 'bg-green-500/15 text-green-300'}`}>
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-sm font-semibold ${isNoShow(l) ? 'bg-orange-500/15 text-orange-300' : mastermindStage(l) !== 'ZOOM_BOOKED' ? 'bg-slate-500/15 text-slate-300' : 'bg-green-500/15 text-green-300'}`}>
                               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                               {fmtTime(l.form_data.appointment_at)}
                             </span>
