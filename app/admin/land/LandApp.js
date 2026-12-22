@@ -3535,12 +3535,16 @@ export default function LandLeadsAdminPage() {
 
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      const lead = allLeads.find(l => l.id === scheduleLeadId);
+      const lead = allLeads.find(l => l.id === scheduleLeadId) || (investorLeadsData || []).find(l => l.id === scheduleLeadId);
       const leadName = lead?.full_name || lead?.name || 'Lead';
       const desired = new Date(`${scheduleDate}T${scheduleTime}`);
       const slot = getAvailableTime(desired);
       const dueAt = slot.toISOString();
       const title = `${TASK_TYPE_LABELS[scheduleType] || scheduleType}: ${leadName}`;
+      // A task on a Mastermind (Go West investor) lead belongs to the closer (TJ),
+      // not whoever happens to click schedule -- otherwise it shows up on an admin's
+      // own Appointment Set. Seller tasks stay with the creator.
+      const taskAssignee = isInvestorLead(lead) ? (lead?.current_owner_id || tjUserId || user?.id) : user?.id;
 
       if (editingScheduleTaskId) {
         // UPDATE existing task
@@ -3560,7 +3564,7 @@ export default function LandLeadsAdminPage() {
         // INSERT new task
         const { data, error } = await supabase.from('scheduled_tasks').insert({
           lead_id: scheduleLeadId,
-          created_by: user?.id, assigned_to: user?.id,
+          created_by: user?.id, assigned_to: taskAssignee,
           task_type: scheduleType,
           title,
           description: scheduleNote || null,
@@ -7638,10 +7642,18 @@ export default function LandLeadsAdminPage() {
           // up here. Jordan: "it's not just Zooms. If it's just a follow-up call and
           // we put the task for next Monday, we should have a mark on the calendar."
           const APPT_TYPES = ['meeting', ...Object.keys(TASK_TYPE_LABELS)];
-          const meetings = (scheduledTasks || []).filter(t => APPT_TYPES.includes(t.task_type)).filter(t => t.assigned_to === currentUserId || !t.assigned_to);
           // Resolve a task's lead across every pool (mastermind leads live in
           // investorLeadsData, not allLeads).
           const apptLeadOf = (t) => allLeads.find(l => l.id === t.lead_id) || rawLeads.find(l => l.id === t.lead_id) || (investorLeadsData || []).find(l => l.id === t.lead_id) || null;
+          const meetings = (scheduledTasks || [])
+            .filter(t => APPT_TYPES.includes(t.task_type))
+            .filter(t => t.assigned_to === currentUserId || !t.assigned_to)
+            // Mastermind (Go West investor) work is TJ's -- it has its own Mastermind
+            // tab and must never land on a seller's Appointment Set. Show a task tied
+            // to an investor lead only to the closer (TJ), never to Jordan/Anthony,
+            // even if the task somehow got assigned to them. (Jordan: "why is this on
+            // my calendar" -- Robert's Go West Mastermind follow-up.)
+            .filter(t => currentUserId === tjUserId || !isInvestorLead(apptLeadOf(t)));
           // Color by kind + live stage so the calendar reads at a glance and stays
           // correct as leads move: green = seller appt, indigo = Mastermind Zoom
           // (orange if no-showed, grey once done), amber = follow-up/call.
