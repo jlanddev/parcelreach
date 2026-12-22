@@ -16,7 +16,7 @@ export async function POST(req) {
   try {
     const sb = supabaseAdmin();
     const body = await req.json().catch(() => ({}));
-    const { message, leadIds, userId, lineId, test, testPhone, testName } = body || {};
+    const { message, leadIds, userId, lineId, test, testPhone, testName, newOnly } = body || {};
     if (!message || !String(message).trim()) {
       return NextResponse.json({ error: 'message is required' }, { status: 400 });
     }
@@ -68,6 +68,7 @@ export async function POST(req) {
       if (!l.phone) { skippedNoPhone++; continue; }
       if (l.sms_opt_out) { skippedOptOut++; continue; }
       const isNew = !contactedSet.has(l.id); // never texted from our line = counts toward the 50/day
+      if (newOnly && !isNew) continue;       // composer "new contacts only" filter
       if (isNew) newCount++; else engagedCount++;
       items.push({
         lead_id: l.id, phone: l.phone, name: l.full_name || l.name || 'Lead',

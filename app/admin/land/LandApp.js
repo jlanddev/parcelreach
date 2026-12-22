@@ -1593,6 +1593,7 @@ export default function LandLeadsAdminPage() {
   const [inflowTestPhone, setInflowTestPhone] = useState('');
   const [inflowBlast, setInflowBlast] = useState(null);             // active background batch (drives the progress bar)
   const [inflowSending, setInflowSending] = useState(false);
+  const [inflowNewOnly, setInflowNewOnly] = useState(false);       // composer: only text numbers we've never texted
   const INFLOW_TEMPLATES = [
     { label: 'Cash ready', message: "Hey {{first}}, this is Anthony with Haven Ground. We've got cash set aside to close before year end, and your {{county}} land is one we'd still move on. Worth a quick chat?" },
     { label: 'Still interested', message: "Hi {{first}}, Anthony with Haven Ground. We were looking back at your property in {{county}} and we're still very interested. We can make this quick and simple on our end. Want me to put something together?" },
@@ -1605,7 +1606,15 @@ export default function LandLeadsAdminPage() {
     const S = ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP', 'OFFER_CURATED'];
     return (allLeads || []).filter((l) => {
       const st = (l.pipeline_status || l.status || '').toUpperCase();
-      return S.includes(st) && l.status !== 'archived' && !isOfferReady(l) && !inCampaign(l) && (l.phone || l.owner_phone);
+      if (!(S.includes(st) && l.status !== 'archived' && !isOfferReady(l) && !inCampaign(l))) return false;
+      if (!(l.phone || l.owner_phone)) return false;
+      // Mirror the on-screen Inflow filters so "Text leads" targets EXACTLY what
+      // the board is showing: search box, engagement filters, mapped toggle.
+      // Narrow the board -> narrow who gets texted.
+      if (!leadMatchesSearch(l, ppcSearch)) return false;
+      if (!passesEngagement(l)) return false;
+      if (pipelineMapped && !l.map_uploaded) return false;
+      return true;
     });
   };
   // Poll the latest active batch every 6s so the progress bar stays live and
@@ -1625,7 +1634,7 @@ export default function LandLeadsAdminPage() {
     if (!leads.length) { showToast('No eligible inflow leads to text', 'error'); return; }
     setInflowSending(true);
     try {
-      const res = await fetch('/api/inflow-blast/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: inflowTextMsg, leadIds: leads.map((l) => l.id), userId: currentUserId }) });
+      const res = await fetch('/api/inflow-blast/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: inflowTextMsg, leadIds: leads.map((l) => l.id), userId: currentUserId, newOnly: inflowNewOnly }) });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || 'Could not start');
       setInflowTextOpen(false);
@@ -11607,14 +11616,18 @@ export default function LandLeadsAdminPage() {
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setInflowTextOpen(false)}>
           <div className="bg-slate-800 rounded-xl border border-slate-700 w-full max-w-lg p-6" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold text-white mb-1">Text Inflow Leads</h3>
-            <p className="text-sm text-slate-400 mb-3">{inflowEligibleLeads().length} eligible leads. Sends in the background about one a minute, caps at 50 new contacts/day on the line, and skips opt-outs plus anyone texted in the last 24h or who replied recently.</p>
+            <p className="text-sm text-slate-400 mb-3">Texts the <b className="text-slate-200">{inflowEligibleLeads().length}</b> leads currently shown on the Inflow board - your search box and the filters above narrow this list, so filter the board to filter who gets texted. Background send ~1/min, caps at 50 new contacts/day, skips opt-outs plus anyone texted in the last 24h or who replied recently.</p>
             <div className="flex gap-2 mb-2 flex-wrap">
               {INFLOW_TEMPLATES.map((t) => (
                 <button key={t.label} onClick={() => setInflowTextMsg(t.message)} className="text-xs px-2 py-1 rounded bg-slate-700 text-slate-200 hover:bg-slate-600">{t.label}</button>
               ))}
             </div>
             <textarea value={inflowTextMsg} onChange={(e) => setInflowTextMsg(e.target.value)} rows={5} className="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white text-sm focus:outline-none focus:border-indigo-500" placeholder="Message..." />
-            <div className="text-[11px] text-slate-500 mb-3 mt-1">Tokens fill per lead: {'{{first}}'}, {'{{county}}'}, {'{{state}}'}.</div>
+            <div className="text-[11px] text-slate-500 mb-2 mt-1">Tokens fill per lead: {'{{first}}'}, {'{{county}}'}, {'{{state}}'}.</div>
+            <label className="flex items-center gap-2 mb-3 text-sm text-slate-300 cursor-pointer">
+              <input type="checkbox" checked={inflowNewOnly} onChange={(e) => setInflowNewOnly(e.target.checked)} className="accent-indigo-500 w-4 h-4" />
+              Only text new contacts (numbers we have never texted from our line)
+            </label>
             <div className="flex items-center gap-2 mb-3">
               <input value={inflowTestPhone} onChange={(e) => setInflowTestPhone(e.target.value)} placeholder="Your cell for a test" className="flex-1 bg-slate-900 border border-slate-600 rounded px-2 py-1.5 text-sm text-white focus:outline-none focus:border-indigo-500" />
               <button onClick={sendInflowTest} className="text-sm px-3 py-1.5 rounded bg-slate-600 hover:bg-slate-500 text-white font-semibold whitespace-nowrap">Send test to me</button>
