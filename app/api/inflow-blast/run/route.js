@@ -39,14 +39,20 @@ export async function POST(req) {
 
     const hour = ctHour();
     const quiet = hour < 10 || hour >= 20;
-    if (quiet) return NextResponse.json({ ok: true, dry: true, reason: 'quiet hours (10a-8p CT)' });
-
     const liveGlobal = process.env.INFLOW_BLAST_LIVE === 'on';
 
     // Running batches, oldest first (test batches first so a phone test isn't stuck behind a real one).
     const { data: blasts } = await sb.from('inflow_blasts')
       .select('*').eq('status', 'running').order('is_test', { ascending: false }).order('created_at', { ascending: true });
     if (!blasts || !blasts.length) return NextResponse.json({ ok: true, idle: true });
+
+    // Quiet hours (10a-8p CT) HOLD real sends, but an on-demand phone test must
+    // still go through so the operator can verify delivery at any time of day.
+    // (A stuck test that can never send also leaves the progress strip re-popping
+    // forever, since the status poll keeps returning the still-running batch.)
+    if (quiet && !blasts.some((b) => b.is_test)) {
+      return NextResponse.json({ ok: true, dry: true, reason: 'quiet hours (10a-8p CT)' });
+    }
 
     // Today's NEW-contact sends across ALL batches (the line's shared daily budget).
     const since = ctMidnightISO();
@@ -60,7 +66,7 @@ export async function POST(req) {
     const monthAgo = new Date(Date.now() - 30 * 86400000).toISOString();
 
     for (const blast of blasts) {
-      const canSend = liveGlobal || blast.is_test;
+      const canSend = blast.is_test || (liveGlobal && !quiet);
       // Pull a window of pending items for this batch.
       const { data: items } = await sb.from('inflow_blast_items')
         .select('*').eq('blast_id', blast.id).eq('status', 'pending').order('created_at', { ascending: true }).limit(SCAN);
