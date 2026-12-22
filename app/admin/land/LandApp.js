@@ -1586,7 +1586,7 @@ export default function LandLeadsAdminPage() {
   const [uncontactedOnly, setUncontactedOnly] = useState(false);     // still NEW, never reached
   const [offerSetOnly, setOfferSetOnly] = useState(false);           // has a locked offer
   const [untouchedDays, setUntouchedDays] = useState(0);             // no contact in N+ days (0 = off)
-  const [inflowDays, setInflowDays] = useState(7);                   // PPC Inflow: only leads from the last N days (0 = all)
+  const [inflowDays, setInflowDays] = useState(0);                   // PPC Inflow: 0 = show ALL (day-window filter removed 2026-12-22, it confused the real follow-up count)
   const [partnerSearch, setPartnerSearch] = useState('');           // Partners tab lead search
   const [partnerStage, setPartnerStage] = useState('active');       // Partners tab stage filter
   const [partnerDirection, setPartnerDirection] = useState('');     // Partners tab lean/substatus filter
@@ -7531,17 +7531,9 @@ export default function LandLeadsAdminPage() {
               {renderEngagementFilters()}
             </div>
 
-            {/* Working window: inflow defaults to the last 7 days so it stays a tight
-                working queue. Older leads are still here, one click away. */}
-            <div className="flex items-center gap-2 mb-3 flex-wrap">
-              <span className="text-xs text-slate-500 uppercase tracking-wide">Show:</span>
-              {[{ d: 7, label: 'Last 7 days' }, { d: 14, label: 'Last 14 days' }, { d: 30, label: 'Last 30 days' }, { d: 0, label: 'All' }].map(opt => (
-                <button key={opt.d} onClick={() => setInflowDays(opt.d)} className={`px-3 py-1.5 rounded-lg text-sm font-medium border ${inflowDays === opt.d ? 'bg-blue-600/30 border-blue-600/50 text-blue-200' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'}`}>
-                  {opt.label}
-                </button>
-              ))}
-              {inflowDays > 0 && <span className="text-xs text-slate-500">Older leads are hidden from this working view, not deleted. Click "All" to see everything.</span>}
-            </div>
+            {/* Day-window filter removed 2026-12-22 (Jordan): it hid older leads and
+                confused the real count of who still needs follow-up. Inflow now shows
+                every lead that needs working; search/sort narrow it. */}
 
             {/* PPC Leads Grid */}
             {(() => {
