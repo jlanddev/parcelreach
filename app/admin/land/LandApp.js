@@ -7681,7 +7681,16 @@ export default function LandLeadsAdminPage() {
                 <div className="mt-2 h-2 rounded bg-slate-800 overflow-hidden">
                   <div className="h-full bg-indigo-500 transition-all" style={{ width: `${inflowBlast.total ? Math.round(((inflowBlast.sent || 0) + (inflowBlast.skipped || 0) + (inflowBlast.failed || 0)) / inflowBlast.total * 100) : 0}%` }} />
                 </div>
-                <div className="mt-1 text-[11px] text-slate-400">Sending in the background. You can close this tab; it keeps going.</div>
+                <div className="mt-1 text-[11px] text-slate-400">
+                  {(() => {
+                    const h = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: '2-digit', hour12: false }).format(new Date()));
+                    const quiet = h < 10 || h >= 20;
+                    if (inflowBlast.status === 'running' && !inflowBlast.is_test && quiet) {
+                      return 'Holding until 10am CT (quiet hours, 10am-8pm). It starts sending automatically at 10am, about 1 per minute. You can close this tab.';
+                    }
+                    return 'Sending in the background. You can close this tab; it keeps going.';
+                  })()}
+                </div>
               </div>
             )}
 
