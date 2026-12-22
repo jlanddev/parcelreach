@@ -15,9 +15,12 @@ export async function GET(req) {
     if (id) q = q.eq('id', id);
     else q = q.in('status', ['running', 'paused']).order('created_at', { ascending: false }).limit(1);
     const { data } = await (id ? q.maybeSingle() : q.maybeSingle());
-    if (!data) return NextResponse.json({ ok: true, blast: null });
+    // Whether real (non-test) sends are actually enabled, so the composer can
+    // show an accurate note instead of a hardcoded "OFF".
+    const live = process.env.INFLOW_BLAST_LIVE === 'on';
+    if (!data) return NextResponse.json({ ok: true, blast: null, live });
     const done = (data.sent || 0) + (data.failed || 0) + (data.skipped || 0);
-    return NextResponse.json({ ok: true, blast: { ...data, processed: done, remaining: Math.max(0, (data.total || 0) - done) } });
+    return NextResponse.json({ ok: true, live, blast: { ...data, processed: done, remaining: Math.max(0, (data.total || 0) - done) } });
   } catch (e) {
     return NextResponse.json({ error: e?.message || 'failed' }, { status: 500 });
   }

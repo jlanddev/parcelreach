@@ -297,6 +297,19 @@ export default function LandLeadsAdminPage() {
   const [organizations, setOrganizations] = useState([]);
   const [rawLeads, setRawLeads] = useState([]);
   const [dispoBuyers, setDispoBuyers] = useState([]); // Dispo Center: buyer leads (source='dispo-buyer'), walled off from the seller board
+  // "New since you last looked" seen map for buyer replies, shared with DispoCenter
+  // so the Dispo tab can show a red dot even while that tab isn't open. buyerId ->
+  // last_contact_at already acknowledged. Persisted in localStorage.
+  const [dispoSeen, setDispoSeen] = useState({});
+  useEffect(() => { try { const r = localStorage.getItem('dispo_needs_seen'); if (r) setDispoSeen(JSON.parse(r) || {}); } catch {} }, []);
+  const applyDispoSeen = (next) => { setDispoSeen(next || {}); try { localStorage.setItem('dispo_needs_seen', JSON.stringify(next || {})); } catch {} };
+  // Count of buyers who texted back and haven't been answered or marked seen.
+  const dispoNeedsCount = (dispoBuyers || []).filter((b) => {
+    const st = String(b?.pipeline_status || b?.status || '').toUpperCase();
+    if (b?.status === 'archived' || ['DISPO_ARCHIVE', 'ARCHIVED', 'DEAD', 'LOST', 'NURTURE', 'WE_PASSED'].includes(st)) return false;
+    if (String(b?.last_contact_dir || '').toLowerCase() !== 'inbound') return false;
+    return !dispoSeen[b.id] || String(dispoSeen[b.id]) < String(b.last_contact_at || '');
+  }).length;
   const [investorLeadsData, setInvestorLeadsData] = useState([]); // Go West investor applications (source='go-west-lands'), walled off from the seller board
   const [selectedOrg, setSelectedOrg] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -1592,6 +1605,7 @@ export default function LandLeadsAdminPage() {
   const [inflowTextMsg, setInflowTextMsg] = useState('');
   const [inflowTestPhone, setInflowTestPhone] = useState('');
   const [inflowBlast, setInflowBlast] = useState(null);             // active background batch (drives the progress bar)
+  const [inflowLive, setInflowLive] = useState(null);              // whether real sends are enabled (INFLOW_BLAST_LIVE); null = unknown
   const [inflowSending, setInflowSending] = useState(false);
   const [inflowNewOnly, setInflowNewOnly] = useState(false);       // composer: only text numbers we've never texted
   const [inflowAgeIdx, setInflowAgeIdx] = useState(0);             // composer: lead-age (created_at) cohort
@@ -1650,7 +1664,7 @@ export default function LandLeadsAdminPage() {
   useEffect(() => {
     let alive = true;
     const poll = async () => {
-      try { const r = await fetch('/api/inflow-blast/status'); const d = await r.json(); if (alive) setInflowBlast(d.blast || null); } catch {}
+      try { const r = await fetch('/api/inflow-blast/status'); const d = await r.json(); if (alive) { setInflowBlast(d.blast || null); if (typeof d.live === 'boolean') setInflowLive(d.live); } } catch {}
     };
     poll();
     const iv = setInterval(poll, 6000);
@@ -6218,7 +6232,9 @@ export default function LandLeadsAdminPage() {
               ? 0
               : tab === 'appointment-set'
                 ? tabEventsFor('appointment-set').length + imminentAppts.length + partnerEventsFor('appointment-set').length // + imminent appointments (within 30 min) + partner replies
-                : tabEventsFor(tab).length + partnerEventsFor(tab).length;
+                : tab === 'dispo-center'
+                  ? dispoNeedsCount + tabEventsFor('dispo-center').length + partnerEventsFor('dispo-center').length // buyers who replied and need an answer
+                  : tabEventsFor(tab).length + partnerEventsFor(tab).length;
             const Bubble = ({ n }) => n > 0 ? (
               <span className="ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[11px] font-bold align-middle">{n > 99 ? '99+' : n}</span>
             ) : null;
@@ -9764,6 +9780,8 @@ export default function LandLeadsAdminPage() {
             onSetStage={(id, stage) => updateLeadStatus(id, stage)}
             onOpenLead={(lead) => navigateToLeadCard(lead)}
             onCancelTour={cancelTour}
+            seen={dispoSeen}
+            onSeenChange={applyDispoSeen}
             prop={dispoProp}
             onPropChange={setDispoProp}
             search={dispoSearch}
@@ -11681,7 +11699,11 @@ export default function LandLeadsAdminPage() {
               <button onClick={() => setInflowTextOpen(false)} className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm">Cancel</button>
               <button disabled={inflowSending} onClick={sendInflowBlast} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold disabled:opacity-50">{inflowSending ? 'Starting...' : `Text ${inflowEligibleLeads().length} leads`}</button>
             </div>
-            <p className="text-[11px] text-amber-400/80 mt-3">Real sends stay OFF until the line test passes (env INFLOW_BLAST_LIVE). The test button above always sends, so you can verify to your phone first.</p>
+            {inflowLive
+              ? <p className="text-[11px] text-emerald-400/90 mt-3">Live. Real sends are ON, metered at 50 new contacts/day, 10am-8pm CT, ~1 per minute, skipping opt-outs and anyone texted in the last 24h or who replied in the last 30 days. The test button always sends so you can still verify to your phone.</p>
+              : inflowLive === false
+                ? <p className="text-[11px] text-amber-400/80 mt-3">Real sends are OFF (env INFLOW_BLAST_LIVE). Only the test button above sends right now, so you can verify to your phone first.</p>
+                : <p className="text-[11px] text-slate-400/80 mt-3">Checking live status… The test button above always sends so you can verify to your phone.</p>}
           </div>
         </div>
       )}

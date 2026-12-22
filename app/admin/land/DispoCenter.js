@@ -29,7 +29,7 @@ const DEFAULT_STAGES = [
   { value: 'DISPO_ARCHIVE', label: 'Dispo Archive' },
 ];
 
-export default function DispoCenter({ buyers = [], renderCard, onReload, stages, isFromFacebook, onSetStage, onOpenLead, onCancelTour, prop, onPropChange, search: searchProp, onSearchChange }) {
+export default function DispoCenter({ buyers = [], renderCard, onReload, stages, isFromFacebook, onSetStage, onOpenLead, onCancelTour, seen, onSeenChange, prop, onPropChange, search: searchProp, onSearchChange }) {
   // Property tab + search can be controlled by the parent (so they persist in the
   // URL); fall back to local state when not wired.
   const [localProp, setLocalProp] = useState('__all__');
@@ -52,19 +52,21 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
   const [tourCalMonth, setTourCalMonth] = useState(() => new Date()); // property tour calendar
   const [tourCalDay, setTourCalDay] = useState(null);   // selected day in the tour calendar (key 'YYYY-M-D')
   const [reschedLead, setReschedLead] = useState(null); // buyer whose tour we're moving on the calendar
-  // "New since you last looked" for buyer replies: a per-viewer seen map
-  // (buyerId -> the last_contact_at they've already acknowledged). A reply hides
-  // once seen; a NEWER reply from the same buyer re-surfaces. Mirrors the PPC
-  // Inflow tab-seen behavior. localStorage only, best-effort.
-  const [seenReplies, setSeenReplies] = useState({});
-  useEffect(() => { try { const r = localStorage.getItem('dispo_needs_seen'); if (r) setSeenReplies(JSON.parse(r) || {}); } catch {} }, []);
+  // "New since you last looked" for buyer replies: a seen map (buyerId -> the
+  // last_contact_at they've already acknowledged). A reply hides once seen; a
+  // NEWER reply from the same buyer re-surfaces. Mirrors the PPC Inflow tab-seen
+  // behavior. The parent (LandApp) owns this so the Dispo tab's red dot stays in
+  // sync; we fall back to internal state + localStorage when used standalone.
+  const [seenInternal, setSeenInternal] = useState({});
+  useEffect(() => { if (seen !== undefined) return; try { const r = localStorage.getItem('dispo_needs_seen'); if (r) setSeenInternal(JSON.parse(r) || {}); } catch {} }, [seen]);
+  const seenReplies = seen !== undefined ? seen : seenInternal;
   const markRepliesSeen = (ids) => {
     const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
     if (!list.length) return;
     const next = { ...seenReplies };
     list.forEach((id) => { const b = buyers.find((x) => x.id === id); next[id] = (b && b.last_contact_at) || new Date().toISOString(); });
-    setSeenReplies(next);
     try { localStorage.setItem('dispo_needs_seen', JSON.stringify(next)); } catch {}
+    if (onSeenChange) onSeenChange(next); else setSeenInternal(next);
   };
 
   const STAGES = (stages && stages.length) ? stages : DEFAULT_STAGES;
