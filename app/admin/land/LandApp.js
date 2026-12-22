@@ -9763,6 +9763,7 @@ export default function LandLeadsAdminPage() {
             isFromFacebook={buyerIsFromFacebook}
             onSetStage={(id, stage) => updateLeadStatus(id, stage)}
             onOpenLead={(lead) => navigateToLeadCard(lead)}
+            onCancelTour={cancelTour}
             prop={dispoProp}
             onPropChange={setDispoProp}
             search={dispoSearch}

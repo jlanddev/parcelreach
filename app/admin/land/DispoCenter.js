@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import TourSequenceEditor from '@/components/TourSequenceEditor';
 import AgentsManager from '@/components/AgentsManager';
+import TourBooker from '@/components/TourBooker';
 
 // Dispo Center: the BUYER side. Buyers are real `leads` rows (source =
 // 'dispo-buyer'), so each one renders with the EXACT same lead card as the
@@ -28,7 +29,7 @@ const DEFAULT_STAGES = [
   { value: 'DISPO_ARCHIVE', label: 'Dispo Archive' },
 ];
 
-export default function DispoCenter({ buyers = [], renderCard, onReload, stages, isFromFacebook, onSetStage, onOpenLead, prop, onPropChange, search: searchProp, onSearchChange }) {
+export default function DispoCenter({ buyers = [], renderCard, onReload, stages, isFromFacebook, onSetStage, onOpenLead, onCancelTour, prop, onPropChange, search: searchProp, onSearchChange }) {
   // Property tab + search can be controlled by the parent (so they persist in the
   // URL); fall back to local state when not wired.
   const [localProp, setLocalProp] = useState('__all__');
@@ -49,6 +50,22 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
   const [showSeq, setShowSeq] = useState(false);
   const [agentsOpen, setAgentsOpen] = useState(false);
   const [tourCalMonth, setTourCalMonth] = useState(() => new Date()); // property tour calendar
+  const [tourCalDay, setTourCalDay] = useState(null);   // selected day in the tour calendar (key 'YYYY-M-D')
+  const [reschedLead, setReschedLead] = useState(null); // buyer whose tour we're moving on the calendar
+  // "New since you last looked" for buyer replies: a per-viewer seen map
+  // (buyerId -> the last_contact_at they've already acknowledged). A reply hides
+  // once seen; a NEWER reply from the same buyer re-surfaces. Mirrors the PPC
+  // Inflow tab-seen behavior. localStorage only, best-effort.
+  const [seenReplies, setSeenReplies] = useState({});
+  useEffect(() => { try { const r = localStorage.getItem('dispo_needs_seen'); if (r) setSeenReplies(JSON.parse(r) || {}); } catch {} }, []);
+  const markRepliesSeen = (ids) => {
+    const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
+    if (!list.length) return;
+    const next = { ...seenReplies };
+    list.forEach((id) => { const b = buyers.find((x) => x.id === id); next[id] = (b && b.last_contact_at) || new Date().toISOString(); });
+    setSeenReplies(next);
+    try { localStorage.setItem('dispo_needs_seen', JSON.stringify(next)); } catch {}
+  };
 
   const STAGES = (stages && stages.length) ? stages : DEFAULT_STAGES;
   const STAGE_VALUES = STAGES.map((s) => s.value);
@@ -156,7 +173,9 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
 
   // Buyers who texted us back and haven't been answered: their last contact is
   // inbound. Surfaced at the top of the tab so a reply never gets missed.
-  const needsResponse = scoped.filter((b) => !isArchived(b) && String(b.last_contact_dir || '').toLowerCase() === 'inbound');
+  const needsResponse = scoped.filter((b) => !isArchived(b)
+    && String(b.last_contact_dir || '').toLowerCase() === 'inbound'
+    && (!seenReplies[b.id] || String(seenReplies[b.id]) < String(b.last_contact_at || '')));
 
   const archiveSelected = async () => {
     if (!checkedIds.length || !onSetStage) return;
@@ -253,8 +272,9 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
         </div>
       )}
 
-      {/* PROPERTY TOUR CALENDAR: this property's booked tours on a month grid.
-          Green = confirmed (buyer replied), orange = not confirmed yet. */}
+      {/* PROPERTY TOUR CALENDAR: click a day to see that day's tours on the side,
+          then open / reschedule / cancel each one right there. Works like the
+          seller Appointment Set calendar. Green = confirmed, orange = not yet. */}
       {activeProp !== '__all__' && activeProp !== '__none__' && (() => {
         const CT = 'America/Chicago';
         const tours = buyers.filter(inProp).map((b) => {
@@ -267,6 +287,7 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
           return {
             b, name: b.full_name || b.name || 'Buyer',
             y: Number(parts.year), mo: Number(parts.month), dy: Number(parts.day),
+            at: d.getTime(),
             confirmed: fd.tour_pending_info === false,
             timeLabel: d.toLocaleTimeString('en-US', { timeZone: CT, hour: 'numeric', minute: '2-digit' }),
           };
@@ -287,6 +308,12 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
         const nowP = new Intl.DateTimeFormat('en-US', { timeZone: CT, year: 'numeric', month: '2-digit', day: '2-digit' })
           .formatToParts(new Date()).reduce((o, p) => (o[p.type] = p.value, o), {});
         const todayKey = `${Number(nowP.year)}-${Number(nowP.month)}-${Number(nowP.day)}`;
+        // The selected day: whatever was clicked, else today (so there's always a
+        // side panel to read). Clamp to the shown month's keys only for the label.
+        const selKey = tourCalDay || todayKey;
+        const selList = (byDay[selKey] || []).slice().sort((a, b) => a.at - b.at);
+        const [sy, smo, sdy] = selKey.split('-').map(Number);
+        const selLabel = new Date(sy, smo - 1, sdy).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
         return (
           <div className="mb-5 bg-slate-900/40 border border-slate-700/60 rounded-2xl p-4">
             <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
@@ -294,57 +321,122 @@ export default function DispoCenter({ buyers = [], renderCard, onReload, stages,
                 <button onClick={() => setTourCalMonth(new Date(year, month - 1, 1))} className="w-7 h-7 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-700/50">‹</button>
                 <div className="font-bold text-white">{monthLabel} · tours</div>
                 <button onClick={() => setTourCalMonth(new Date(year, month + 1, 1))} className="w-7 h-7 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-700/50">›</button>
-                <button onClick={() => setTourCalMonth(new Date())} className="ml-1 text-xs text-slate-400 hover:text-white underline">Today</button>
+                <button onClick={() => { setTourCalMonth(new Date()); setTourCalDay(todayKey); }} className="ml-1 text-xs text-slate-400 hover:text-white underline">Today</button>
               </div>
               <div className="flex items-center gap-3 text-xs">
                 <span className="inline-flex items-center gap-1.5 text-emerald-300"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" /> Confirmed {confCount}</span>
                 <span className="inline-flex items-center gap-1.5 text-amber-300"><span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Not confirmed {pendCount}</span>
               </div>
             </div>
-            <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-slate-500 mb-1">
-              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <div key={d}>{d}</div>)}
-            </div>
-            <div className="grid grid-cols-7 gap-1">
-              {cells.map((d, i) => {
-                if (d === null) return <div key={'e' + i} />;
-                const key = `${year}-${month + 1}-${d}`;
-                const list = (byDay[key] || []).sort((a, b) => a.timeLabel.localeCompare(b.timeLabel));
-                const isToday = key === todayKey;
-                return (
-                  <div key={d} className={`min-h-[60px] rounded-lg border p-1 ${isToday ? 'border-blue-500/60 bg-blue-500/5' : 'border-slate-700/50 bg-slate-800/30'}`}>
-                    <div className={`text-[10px] mb-0.5 ${isToday ? 'text-blue-300 font-bold' : 'text-slate-500'}`}>{d}</div>
-                    <div className="space-y-0.5">
-                      {list.slice(0, 3).map((t, j) => (
-                        <button key={j} onClick={() => onOpenLead && onOpenLead(t.b)}
-                          title={`${t.name} · ${t.timeLabel}${t.confirmed ? ' · Confirmed' : ' · Not confirmed'}`}
-                          className={`w-full truncate text-left text-[10px] leading-tight px-1 py-0.5 rounded border ${t.confirmed ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200' : 'bg-amber-500/20 border-amber-500/40 text-amber-200'}`}>
-                          {t.timeLabel} {t.name.split(/\s+/)[0]}
-                        </button>
-                      ))}
-                      {list.length > 3 && <div className="text-[9px] text-slate-500 pl-1">+{list.length - 3} more</div>}
-                    </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+              {/* Month grid: click a day to select it. */}
+              <div className="lg:col-span-3">
+                <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-slate-500 mb-1">
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => <div key={d}>{d}</div>)}
+                </div>
+                <div className="grid grid-cols-7 gap-1">
+                  {cells.map((d, i) => {
+                    if (d === null) return <div key={'e' + i} />;
+                    const key = `${year}-${month + 1}-${d}`;
+                    const list = (byDay[key] || []).slice().sort((a, b) => a.at - b.at);
+                    const isToday = key === todayKey;
+                    const isSel = key === selKey;
+                    return (
+                      <button key={d} onClick={() => setTourCalDay(key)}
+                        className={`min-h-[64px] w-full text-left rounded-lg border p-1 transition flex flex-col ${isSel ? 'border-blue-500 bg-blue-500/15' : isToday ? 'border-blue-500/50 bg-blue-500/5' : 'border-slate-700/50 bg-slate-800/30 hover:bg-slate-700/40'}`}>
+                        <div className={`text-[10px] mb-0.5 ${isSel ? 'text-blue-200 font-bold' : isToday ? 'text-blue-300 font-bold' : 'text-slate-500'}`}>{d}</div>
+                        <div className="space-y-0.5 overflow-hidden">
+                          {list.slice(0, 3).map((t, j) => (
+                            <span key={j} title={`${t.name} · ${t.timeLabel}${t.confirmed ? ' · Confirmed' : ' · Not confirmed'}`}
+                              className={`block truncate text-[10px] leading-tight px-1 py-0.5 rounded border ${t.confirmed ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-200' : 'bg-amber-500/20 border-amber-500/40 text-amber-200'}`}>
+                              {t.timeLabel} {t.name.split(/\s+/)[0]}
+                            </span>
+                          ))}
+                          {list.length > 3 && <span className="block text-[9px] text-slate-500 pl-1">+{list.length - 3} more</span>}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Selected day's tours: open / reschedule / cancel each one. */}
+              <div className="lg:col-span-2">
+                <div className="font-bold text-white mb-2">{selLabel}</div>
+                {selList.length === 0 ? (
+                  <div className="text-xs text-slate-500 rounded-lg border border-slate-700/50 bg-slate-800/30 px-3 py-4 text-center">No tours this day. Pick another day on the calendar.</div>
+                ) : (
+                  <div className="space-y-2">
+                    {selList.map((t) => (
+                      <div key={t.b.id} className={`rounded-lg border px-3 py-2 ${t.confirmed ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-amber-500/40 bg-amber-500/10'}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-white truncate">{t.name}</div>
+                            <div className="text-xs text-slate-300">{t.timeLabel} CT · {t.confirmed ? <span className="text-emerald-300">Confirmed</span> : <span className="text-amber-300">Not confirmed</span>}</div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 mt-2 text-xs font-semibold">
+                          <button onClick={() => onOpenLead && onOpenLead(t.b)} className="text-blue-300 hover:text-blue-200">Open</button>
+                          <button onClick={() => setReschedLead(t.b)} className="text-indigo-300 hover:text-indigo-200">Reschedule</button>
+                          {onCancelTour && (
+                            <button onClick={() => { if (confirm(`Cancel ${t.name}'s tour? This reopens the slot.`)) onCancelTour(t.b); }} className="text-rose-400 hover:text-rose-300">Cancel</button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                );
-              })}
+                )}
+                {tours.length === 0 && <div className="text-xs text-slate-500 mt-3">No tours booked for this property yet.</div>}
+              </div>
             </div>
-            {tours.length === 0 && <div className="text-xs text-slate-500 mt-2">No tours booked for this property yet.</div>}
+
+            {/* Reschedule modal: pick a new day/time, same booker as the lead card. */}
+            {reschedLead && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setReschedLead(null)}>
+                <div className="w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
+                  <TourBooker lead={reschedLead} onClose={() => setReschedLead(null)} onBooked={() => { setReschedLead(null); if (onReload) onReload(); }} />
+                </div>
+              </div>
+            )}
           </div>
         );
       })()}
 
-      {/* NEEDS RESPONSE: buyers who replied and are waiting on us */}
+      {/* NEW SINCE YOU LAST LOOKED: buyers who texted back and are waiting on us.
+          Shows their actual message, opening a card clears it, and "Mark all seen"
+          clears the lot (same behavior as the PPC Inflow tab). A newer reply from
+          the same buyer re-surfaces on its own. */}
       {needsResponse.length > 0 && (
         <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3">
-          <div className="text-sm font-semibold text-rose-200 mb-1">
-            {needsResponse.length} buyer{needsResponse.length === 1 ? '' : 's'} replied and need{needsResponse.length === 1 ? 's' : ''} a response
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <div className="text-sm font-semibold text-rose-200">
+              New since you last looked · {needsResponse.length} buyer{needsResponse.length === 1 ? '' : 's'} replied
+            </div>
+            <button onClick={() => markRepliesSeen(needsResponse.map((b) => b.id))}
+              className="text-xs font-semibold text-rose-200/90 hover:text-white border border-rose-500/40 rounded-lg px-2.5 py-1 whitespace-nowrap">
+              Mark all seen
+            </button>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {needsResponse.map((b) => (
-              <button key={b.id} onClick={() => onOpenLead && onOpenLead(b)}
-                className="px-2.5 py-1 text-xs font-semibold rounded-full bg-rose-500/20 text-rose-100 border border-rose-500/40 hover:bg-rose-500/30">
-                {b.full_name || b.name || 'Buyer'} →
-              </button>
-            ))}
+          <div className="space-y-1.5">
+            {needsResponse.map((b) => {
+              const when = b.last_contact_at ? new Date(b.last_contact_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+              const msg = b.last_contact_preview || '';
+              return (
+                <div key={b.id} className="flex items-start gap-2 rounded-lg bg-rose-500/10 border border-rose-500/30 px-3 py-2">
+                  <button onClick={() => { markRepliesSeen([b.id]); onOpenLead && onOpenLead(b); }} className="min-w-0 flex-1 text-left">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-rose-100 truncate">{b.full_name || b.name || 'Buyer'}</span>
+                      {when && <span className="text-[11px] text-rose-200/60 whitespace-nowrap">{when}</span>}
+                    </div>
+                    {msg && <div className="text-xs text-rose-100/80 mt-0.5 line-clamp-2">“{msg}”</div>}
+                    <div className="text-[11px] text-rose-300/80 mt-0.5 font-semibold">Open to reply →</div>
+                  </button>
+                  <button onClick={() => markRepliesSeen([b.id])} title="Clear this one (marks it seen)"
+                    className="flex-shrink-0 text-rose-200/70 hover:text-white text-sm leading-none px-1.5 py-1 rounded hover:bg-rose-500/20">✕</button>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
