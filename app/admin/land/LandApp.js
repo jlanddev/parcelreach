@@ -1568,6 +1568,9 @@ export default function LandLeadsAdminPage() {
   const [mmStage, setMmStage] = useState('ALL'); // Mastermind board stage filter
   const [mmSort, setMmSort] = useState('zoom'); // Mastermind pool sort: zoom|newest|response|capital
   const [mmReschedLead, setMmReschedLead] = useState(null); // lead id whose Zoom is being rescheduled
+  const [mmSchedLead, setMmSchedLead] = useState(null); // lead id for which a NEW Zoom is being scheduled from the card
+  const [mmSchedDate, setMmSchedDate] = useState('');
+  const [mmSchedTime, setMmSchedTime] = useState('');
   const [mmReschedDate, setMmReschedDate] = useState('');
   const [mmReschedTime, setMmReschedTime] = useState('');
   // Reset the render cap whenever the tab or filters change, so each view starts
@@ -2294,6 +2297,30 @@ export default function LandLeadsAdminPage() {
       setMmReschedLead(null); setMmReschedDate(''); setMmReschedTime('');
       showToast(`Zoom moved to ${label}`, 'success', lead.full_name || lead.name);
     } catch (e) { showToast('Could not reschedule: ' + (e?.message || e), 'error'); }
+  };
+  // Mastermind: schedule a BRAND-NEW Zoom for a lead straight from its card.
+  // Unlike rescheduleZoom (which only moves the time), this calls the server to
+  // create a real Zoom room, drop the task on TJ's calendar, stamp the
+  // appointment on the lead (so it shows on the Mastermind + Appointment Set
+  // calendars), and arm the "reply YES to confirm" flow. The confirmation text
+  // is gated server-side (MASTERMIND_ZOOM_CRM_TEXTS) so it won't text a real
+  // applicant until it's been tested to a phone.
+  const scheduleZoomForLead = async (lead, dateStr, timeStr) => {
+    if (!dateStr || !timeStr) { showToast('Pick a date and time', 'error'); return; }
+    try {
+      const iso = zonedToUtcISO(dateStr, timeStr, 'America/Chicago');
+      const label = new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT';
+      const res = await fetch('/api/mastermind/schedule-zoom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: lead.id, startISO: iso, label, tz: 'America/Chicago' }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || 'Could not schedule');
+      const newFd = { ...(lead.form_data || {}), appointment_at: iso, appointment_label: label, appointment_tz: 'America/Chicago', zoom_no_show: false, zoom_pending_confirm: true };
+      if (data.join_url) newFd.zoom_join_url = data.join_url;
+      setInvestorLeadsData((prev) => prev.map((l) => l.id === lead.id ? { ...l, form_data: newFd, status: 'ZOOM_BOOKED', pipeline_status: 'ZOOM_BOOKED' } : l));
+      setRawLeads((prev) => prev.map((l) => l.id === lead.id ? { ...l, form_data: newFd, status: 'ZOOM_BOOKED', pipeline_status: 'ZOOM_BOOKED' } : l));
+      if (data.task) setScheduledTasks((prev) => prev.concat([data.task]));
+      setMmSchedLead(null); setMmSchedDate(''); setMmSchedTime('');
+      showToast(data.texted ? `Zoom scheduled for ${label} · confirm text sent` : `Zoom scheduled for ${label}`, 'success', lead.full_name || lead.name);
+    } catch (e) { showToast('Could not schedule Zoom: ' + (e?.message || e), 'error'); }
   };
   const snoozeTask = async (task, days) => {
     const d = new Date(); d.setDate(d.getDate() + days); d.setHours(10, 0, 0, 0);
@@ -5329,6 +5356,34 @@ export default function LandLeadsAdminPage() {
                                 <input type="date" value={mmReschedDate} onChange={(e) => setMmReschedDate(e.target.value)} className="flex-1 px-2 py-1 bg-slate-800 border border-slate-600 rounded text-sm text-white focus:outline-none focus:border-green-500" />
                                 <input type="time" value={mmReschedTime} onChange={(e) => setMmReschedTime(e.target.value)} className="px-2 py-1 bg-slate-800 border border-slate-600 rounded text-sm text-white focus:outline-none focus:border-green-500" />
                                 <button onClick={() => rescheduleZoom(lead, mmReschedDate, mmReschedTime)} className="px-3 py-1 rounded bg-green-600 hover:bg-green-500 text-white text-sm font-semibold">Save</button>
+                                <span className="text-[10px] text-slate-500">CT</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        {/* Mastermind: schedule a NEW Zoom from the lead (creates
+                            the meeting + task + arms the confirm flow). Shown when
+                            the lead has no Zoom booked yet. */}
+                        {investor && !lead.form_data?.appointment_at && (
+                          <div className="mt-2 space-y-2">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (mmSchedLead === lead.id) { setMmSchedLead(null); return; }
+                                const at = new Date(); at.setDate(at.getDate() + 1); at.setHours(10, 0, 0, 0);
+                                setMmSchedLead(lead.id);
+                                setMmSchedDate(at.toISOString().split('T')[0]);
+                                setMmSchedTime('10:00');
+                              }}
+                              className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-600/40"
+                            >
+                              + Schedule Zoom
+                            </button>
+                            {mmSchedLead === lead.id && (
+                              <div className="flex items-center gap-2 bg-slate-900/60 border border-slate-700 rounded-lg p-2" onClick={(e) => e.stopPropagation()}>
+                                <input type="date" value={mmSchedDate} onChange={(e) => setMmSchedDate(e.target.value)} className="flex-1 px-2 py-1 bg-slate-800 border border-slate-600 rounded text-sm text-white focus:outline-none focus:border-indigo-500" />
+                                <input type="time" value={mmSchedTime} onChange={(e) => setMmSchedTime(e.target.value)} className="px-2 py-1 bg-slate-800 border border-slate-600 rounded text-sm text-white focus:outline-none focus:border-indigo-500" />
+                                <button onClick={() => scheduleZoomForLead(lead, mmSchedDate, mmSchedTime)} className="px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Book</button>
                                 <span className="text-[10px] text-slate-500">CT</span>
                               </div>
                             )}
