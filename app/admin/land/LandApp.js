@@ -2403,35 +2403,23 @@ export default function LandLeadsAdminPage() {
     try {
       const iso = zonedToUtcISO(dateStr, timeStr, 'America/Chicago');
       const label = new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT';
-      // Rebooking clears any prior no-show flag (back to a normal green Zoom).
+      // Server does the work: moves the time, moves the Zoom task on TJ's
+      // calendar, clears any no-show, flips the stage back to Zoom Booked for a
+      // future time, AND texts the applicant the new time + their existing Zoom
+      // link (gated by MASTERMIND_ZOOM_TEXTS). A reschedule used to silently do
+      // none of the messaging, so applicants were left on the old time.
+      const res = await fetch('/api/mastermind/reschedule-zoom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: lead.id, startISO: iso, label, tz: 'America/Chicago' }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || 'Could not reschedule');
       const newFd = { ...(lead.form_data || {}), appointment_at: iso, appointment_label: label, appointment_tz: 'America/Chicago', zoom_no_show: false };
-      // Moving a completed/no-showed Zoom to a FUTURE day means they're booked
-      // again — flip the stage back to Zoom Booked so it reads as upcoming (green)
-      // on the calendars instead of staying grey/done on the new day.
       const future = new Date(iso).getTime() > Date.now();
-      const upd = { form_data: newFd, last_activity_at: new Date().toISOString() };
-      if (future) { upd.status = 'ZOOM_BOOKED'; upd.pipeline_status = 'ZOOM_BOOKED'; }
-      await supabase.from('leads').update(upd).eq('id', lead.id);
       const patch = future ? { form_data: newFd, status: 'ZOOM_BOOKED', pipeline_status: 'ZOOM_BOOKED' } : { form_data: newFd };
       setInvestorLeadsData(prev => prev.map(l => l.id === lead.id ? { ...l, ...patch } : l));
       setRawLeads(prev => prev.map(l => l.id === lead.id ? { ...l, ...patch } : l));
-      // Move (or create) the Zoom task so TJ's calendar follows.
       const existing = (scheduledTasks || []).find(t => t.lead_id === lead.id && t.task_type === 'mastermind_zoom' && t.status === 'pending');
-      if (existing) {
-        await supabase.from('scheduled_tasks').update({ due_at: iso, updated_at: new Date().toISOString() }).eq('id', existing.id);
-        setScheduledTasks(prev => prev.map(t => t.id === existing.id ? { ...t, due_at: iso } : t));
-      } else {
-        let closerId = null;
-        try {
-          const { data: tj } = await supabase.from('users').select('id').eq('email', 'tj.pelzel@yahoo.com').maybeSingle();
-          closerId = tj?.id || acquisitionManagerId || null;
-        } catch { closerId = acquisitionManagerId || null; }
-        const task = { lead_id: lead.id, assigned_to: closerId, created_by: currentUserId, task_type: 'mastermind_zoom', title: `Mastermind Zoom: ${lead.name || lead.full_name || 'Applicant'}`, description: label, due_at: iso, status: 'pending', priority: 'normal', source: 'mastermind' };
-        const { data: row } = await supabase.from('scheduled_tasks').insert(task).select().single();
-        if (row) setScheduledTasks(prev => prev.concat([row]));
-      }
+      if (existing) setScheduledTasks(prev => prev.map(t => t.id === existing.id ? { ...t, due_at: iso } : t));
       setMmReschedLead(null); setMmReschedDate(''); setMmReschedTime('');
-      showToast(`Zoom moved to ${label}`, 'success', lead.full_name || lead.name);
+      showToast(data.texted ? `Zoom moved to ${label} · applicant texted` : `Zoom moved to ${label}`, 'success', lead.full_name || lead.name);
     } catch (e) { showToast('Could not reschedule: ' + (e?.message || e), 'error'); }
   };
   // Mastermind: schedule a BRAND-NEW Zoom for a lead straight from its card.
