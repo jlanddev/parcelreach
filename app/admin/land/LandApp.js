@@ -7625,25 +7625,20 @@ export default function LandLeadsAdminPage() {
 
         {/* MAPPED & APPOINTMENT SET, physician's-office month calendar */}
         {activeTab === 'appointment-set' && (() => {
-          // Jordan (admin) and Anthony (the seller acquisition manager) see EVERY
-          // seller appointment. TJ (Go West closer) sees only ones assigned to him
-          // plus any shared ("Everyone") appointment, so his seller calendar stays
-          // blank until something is actually his. Shared appts (no assignee) show
-          // to everyone.
-          // This is the one central appointment calendar. It shows EVERY kind of
-          // real appointment, not just seller meetings: seller "Appt Set" meetings,
-          // Mastermind Zooms, and scheduled follow-up/discovery calls. (It used to
-          // filter to task_type==='meeting' only, which is why Mastermind Zooms and
-          // follow-ups set on a lead never showed up here.) Per-user visibility is
-          // unchanged: Jordan/Anthony see all; everyone else (TJ) sees their own +
-          // shared, so TJ's Land and Mastermind appointments both land here.
+          // PER-USER: this is YOUR appointment calendar -- only what's assigned to
+          // the person looking at it, plus shared "Everyone" appts. NOT the whole
+          // team. (Jordan: "your own appointments, whatever you're working on,
+          // should show up... I don't need everybody's. TJ's mastermind workflow
+          // shouldn't be showing up on my own calendar.") So each person sees their
+          // own: Jordan his seller appts (seller bookings default to him), TJ his
+          // Land + Mastermind. Team-wide oversight lives on the Shared Calendar tab.
           // EVERY scheduled task kind marks the calendar, not just a few. Any task
           // set on a lead -- follow-up call, callback, discovery call, send offer,
           // offer follow-up, title work, Mastermind Zoom, seller meeting -- shows
           // up here. Jordan: "it's not just Zooms. If it's just a follow-up call and
           // we put the task for next Monday, we should have a mark on the calendar."
           const APPT_TYPES = ['meeting', ...Object.keys(TASK_TYPE_LABELS)];
-          const meetings = (scheduledTasks || []).filter(t => APPT_TYPES.includes(t.task_type)).filter(t => canSeeAllSellerAppts || t.assigned_to === currentUserId || !t.assigned_to);
+          const meetings = (scheduledTasks || []).filter(t => APPT_TYPES.includes(t.task_type)).filter(t => t.assigned_to === currentUserId || !t.assigned_to);
           // Resolve a task's lead across every pool (mastermind leads live in
           // investorLeadsData, not allLeads).
           const apptLeadOf = (t) => allLeads.find(l => l.id === t.lead_id) || rawLeads.find(l => l.id === t.lead_id) || (investorLeadsData || []).find(l => l.id === t.lead_id) || null;
@@ -7684,7 +7679,7 @@ export default function LandLeadsAdminPage() {
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div>
                     <h2 className="text-2xl font-bold text-green-300">Appointment Set</h2>
-                    <p className="text-slate-400 text-sm mt-1">Every appointment and task in one place: seller appointments, Mastermind Zooms, and any scheduled call or task. {totalThisMonth} item{totalThisMonth === 1 ? '' : 's'} in {monthLabel}.{canSeeAllSellerAppts ? '' : ' Showing yours.'}</p>
+                    <p className="text-slate-400 text-sm mt-1">Your appointments and tasks in one place: appointments, Mastermind Zooms, and any call or task assigned to you. {totalThisMonth} item{totalThisMonth === 1 ? '' : 's'} in {monthLabel}. Team-wide view is on the Shared Calendar.</p>
                     <div className="flex items-center gap-3 flex-wrap text-[11px] text-slate-400 mt-2">
                       <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-green-500/40 border border-green-500/60"></span> Seller appt</span>
                       <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-indigo-500/40 border border-indigo-500/60"></span> Mastermind Zoom</span>
