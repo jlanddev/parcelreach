@@ -7637,7 +7637,12 @@ export default function LandLeadsAdminPage() {
           // follow-ups set on a lead never showed up here.) Per-user visibility is
           // unchanged: Jordan/Anthony see all; everyone else (TJ) sees their own +
           // shared, so TJ's Land and Mastermind appointments both land here.
-          const APPT_TYPES = ['meeting', 'mastermind_zoom', 'callback', 'discovery_call', 'follow_up_call'];
+          // EVERY scheduled task kind marks the calendar, not just a few. Any task
+          // set on a lead -- follow-up call, callback, discovery call, send offer,
+          // offer follow-up, title work, Mastermind Zoom, seller meeting -- shows
+          // up here. Jordan: "it's not just Zooms. If it's just a follow-up call and
+          // we put the task for next Monday, we should have a mark on the calendar."
+          const APPT_TYPES = ['meeting', ...Object.keys(TASK_TYPE_LABELS)];
           const meetings = (scheduledTasks || []).filter(t => APPT_TYPES.includes(t.task_type)).filter(t => canSeeAllSellerAppts || t.assigned_to === currentUserId || !t.assigned_to);
           // Resolve a task's lead across every pool (mastermind leads live in
           // investorLeadsData, not allLeads).
@@ -7656,7 +7661,7 @@ export default function LandLeadsAdminPage() {
             if (t.task_type === 'meeting') return 'bg-green-500/20 border border-green-500/40 text-green-200';
             return 'bg-amber-500/20 border border-amber-500/40 text-amber-200';
           };
-          const apptKind = (t) => t.task_type === 'mastermind_zoom' ? 'Mastermind Zoom' : t.task_type === 'meeting' ? 'Appointment' : 'Follow-up call';
+          const apptKind = (t) => t.task_type === 'mastermind_zoom' ? 'Mastermind Zoom' : t.task_type === 'meeting' ? 'Appointment' : (TASK_TYPE_LABELS[t.task_type] || 'Task');
           const byDay = {};
           meetings.forEach(t => { if (!t.due_at) return; const k = new Date(t.due_at).toDateString(); (byDay[k] = byDay[k] || []).push(t); });
           const first = new Date(calMonth.getFullYear(), calMonth.getMonth(), 1);
@@ -7679,11 +7684,11 @@ export default function LandLeadsAdminPage() {
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div>
                     <h2 className="text-2xl font-bold text-green-300">Appointment Set</h2>
-                    <p className="text-slate-400 text-sm mt-1">Every appointment in one place: seller appointments, Mastermind Zooms, and follow-up calls. {totalThisMonth} appointment{totalThisMonth === 1 ? '' : 's'} in {monthLabel}.{canSeeAllSellerAppts ? '' : ' Showing yours.'}</p>
+                    <p className="text-slate-400 text-sm mt-1">Every appointment and task in one place: seller appointments, Mastermind Zooms, and any scheduled call or task. {totalThisMonth} item{totalThisMonth === 1 ? '' : 's'} in {monthLabel}.{canSeeAllSellerAppts ? '' : ' Showing yours.'}</p>
                     <div className="flex items-center gap-3 flex-wrap text-[11px] text-slate-400 mt-2">
                       <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-green-500/40 border border-green-500/60"></span> Seller appt</span>
                       <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-indigo-500/40 border border-indigo-500/60"></span> Mastermind Zoom</span>
-                      <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-amber-500/40 border border-amber-500/60"></span> Follow-up call</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-amber-500/40 border border-amber-500/60"></span> Call / task</span>
                       <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-orange-500/40 border border-orange-500/60"></span> No-show</span>
                       <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-slate-500/40 border border-slate-500/60"></span> Done</span>
                     </div>
