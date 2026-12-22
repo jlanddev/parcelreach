@@ -1587,6 +1587,69 @@ export default function LandLeadsAdminPage() {
   const [offerSetOnly, setOfferSetOnly] = useState(false);           // has a locked offer
   const [untouchedDays, setUntouchedDays] = useState(0);             // no contact in N+ days (0 = off)
   const [inflowDays, setInflowDays] = useState(0);                   // PPC Inflow: 0 = show ALL (day-window filter removed 2026-12-22, it confused the real follow-up count)
+  // --- Inflow background texter (server-side send, ~1/min, caps 50 new/day) ---
+  const [inflowTextOpen, setInflowTextOpen] = useState(false);
+  const [inflowTextMsg, setInflowTextMsg] = useState('');
+  const [inflowTestPhone, setInflowTestPhone] = useState('');
+  const [inflowBlast, setInflowBlast] = useState(null);             // active background batch (drives the progress bar)
+  const [inflowSending, setInflowSending] = useState(false);
+  const INFLOW_TEMPLATES = [
+    { label: 'Cash ready', message: "Hey {{first}}, this is Anthony with Haven Ground. We've got cash set aside to close before year end, and your {{county}} land is one we'd still move on. Worth a quick chat?" },
+    { label: 'Still interested', message: "Hi {{first}}, Anthony with Haven Ground. We were looking back at your property in {{county}} and we're still very interested. We can make this quick and simple on our end. Want me to put something together?" },
+    { label: 'Short nudge', message: "Hey {{first}}, Anthony with Haven Ground again. Still have funds ready to go on land like yours in {{county}}. If the timing's better now, I'd love to connect." },
+  ];
+  // Leads this tool will text: the deduped inflow board, with a phone, minus
+  // offer-ready and anyone already in a campaign. The server re-checks opt-out,
+  // 24h/replied guards and the 50/day cap, so sending the whole set is safe.
+  const inflowEligibleLeads = () => {
+    const S = ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP', 'OFFER_CURATED'];
+    return (allLeads || []).filter((l) => {
+      const st = (l.pipeline_status || l.status || '').toUpperCase();
+      return S.includes(st) && l.status !== 'archived' && !isOfferReady(l) && !inCampaign(l) && (l.phone || l.owner_phone);
+    });
+  };
+  // Poll the latest active batch every 6s so the progress bar stays live and
+  // survives a tab reopen (the server keeps sending regardless of this tab).
+  useEffect(() => {
+    let alive = true;
+    const poll = async () => {
+      try { const r = await fetch('/api/inflow-blast/status'); const d = await r.json(); if (alive) setInflowBlast(d.blast || null); } catch {}
+    };
+    poll();
+    const iv = setInterval(poll, 6000);
+    return () => { alive = false; clearInterval(iv); };
+  }, []);
+  const sendInflowBlast = async () => {
+    if (!inflowTextMsg.trim()) { showToast('Write a message first', 'error'); return; }
+    const leads = inflowEligibleLeads();
+    if (!leads.length) { showToast('No eligible inflow leads to text', 'error'); return; }
+    setInflowSending(true);
+    try {
+      const res = await fetch('/api/inflow-blast/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: inflowTextMsg, leadIds: leads.map((l) => l.id), userId: currentUserId }) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || 'Could not start');
+      setInflowTextOpen(false);
+      showToast(`Queued ${d.total} (${d.newContacts} new, ${d.engaged} already-texted). Sending in the background.`, 'success');
+    } catch (e) { showToast('Could not start: ' + (e?.message || e), 'error'); }
+    finally { setInflowSending(false); }
+  };
+  const sendInflowTest = async () => {
+    if (!inflowTextMsg.trim()) { showToast('Write a message first', 'error'); return; }
+    if (!inflowTestPhone.trim()) { showToast('Enter a test number', 'error'); return; }
+    try {
+      const res = await fetch('/api/inflow-blast/create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: inflowTextMsg, test: true, testPhone: inflowTestPhone, testName: (currentUserName || 'Test').split(' ')[0], userId: currentUserId }) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || 'Could not send test');
+      showToast('Test queued - it sends within ~1 min (the test bypasses the live gate).', 'success');
+    } catch (e) { showToast('Test failed: ' + (e?.message || e), 'error'); }
+  };
+  const controlInflowBlast = async (action) => {
+    if (!inflowBlast) return;
+    try {
+      await fetch('/api/inflow-blast/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ blastId: inflowBlast.id, action }) });
+      setInflowBlast((b) => b ? { ...b, status: action === 'pause' ? 'paused' : action === 'resume' ? 'running' : 'cancelled' } : b);
+    } catch {}
+  };
   const [partnerSearch, setPartnerSearch] = useState('');           // Partners tab lead search
   const [partnerStage, setPartnerStage] = useState('active');       // Partners tab stage filter
   const [partnerDirection, setPartnerDirection] = useState('');     // Partners tab lean/substatus filter
@@ -7535,6 +7598,40 @@ export default function LandLeadsAdminPage() {
                 confused the real count of who still needs follow-up. Inflow now shows
                 every lead that needs working; search/sort narrow it. */}
 
+            {/* Bulk texter: server-side background send with a live progress bar. */}
+            <div className="flex items-center gap-3 mb-3 flex-wrap">
+              <button
+                onClick={() => { if (!inflowTextMsg.trim()) setInflowTextMsg(INFLOW_TEMPLATES[0].message); setInflowTextOpen(true); }}
+                className="px-3 py-2 text-sm font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white inline-flex items-center gap-1.5"
+              >
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
+                Text leads
+              </button>
+              <span className="text-xs text-slate-500">Background send, ~1/min, caps at 50 new contacts/day. Close the tab anytime.</span>
+            </div>
+            {inflowBlast && ['running', 'paused'].includes(inflowBlast.status) && (
+              <div className="mb-4 p-3 rounded-lg border border-indigo-500/40 bg-indigo-500/10">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="text-sm text-indigo-200 font-semibold">
+                    {inflowBlast.status === 'paused' ? 'Paused' : 'Texting'} {inflowBlast.sent || 0}/{inflowBlast.total || 0}
+                    {inflowBlast.next_name ? ` · next: ${inflowBlast.next_name}` : ''}
+                    {inflowBlast.skipped ? ` · ${inflowBlast.skipped} skipped` : ''}
+                    {inflowBlast.failed ? ` · ${inflowBlast.failed} failed` : ''}
+                  </div>
+                  <div className="flex gap-2">
+                    {inflowBlast.status === 'running'
+                      ? <button onClick={() => controlInflowBlast('pause')} className="text-xs px-3 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-200">Pause</button>
+                      : <button onClick={() => controlInflowBlast('resume')} className="text-xs px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white">Resume</button>}
+                    <button onClick={() => controlInflowBlast('cancel')} className="text-xs px-3 py-1 rounded bg-red-600/30 hover:bg-red-600/50 text-red-200 border border-red-500/40">Cancel</button>
+                  </div>
+                </div>
+                <div className="mt-2 h-2 rounded bg-slate-800 overflow-hidden">
+                  <div className="h-full bg-indigo-500 transition-all" style={{ width: `${inflowBlast.total ? Math.round(((inflowBlast.sent || 0) + (inflowBlast.skipped || 0) + (inflowBlast.failed || 0)) / inflowBlast.total * 100) : 0}%` }} />
+                </div>
+                <div className="mt-1 text-[11px] text-slate-400">Sending in the background. You can close this tab; it keeps going.</div>
+              </div>
+            )}
+
             {/* PPC Leads Grid */}
             {(() => {
               const ppcFiltered = boardLeads
@@ -11501,6 +11598,32 @@ export default function LandLeadsAdminPage() {
                 {convoSaving ? 'Saving...' : 'Save & Complete'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Inflow Bulk Texter composer */}
+      {inflowTextOpen && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={() => setInflowTextOpen(false)}>
+          <div className="bg-slate-800 rounded-xl border border-slate-700 w-full max-w-lg p-6" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-white mb-1">Text Inflow Leads</h3>
+            <p className="text-sm text-slate-400 mb-3">{inflowEligibleLeads().length} eligible leads. Sends in the background about one a minute, caps at 50 new contacts/day on the line, and skips opt-outs plus anyone texted in the last 24h or who replied recently.</p>
+            <div className="flex gap-2 mb-2 flex-wrap">
+              {INFLOW_TEMPLATES.map((t) => (
+                <button key={t.label} onClick={() => setInflowTextMsg(t.message)} className="text-xs px-2 py-1 rounded bg-slate-700 text-slate-200 hover:bg-slate-600">{t.label}</button>
+              ))}
+            </div>
+            <textarea value={inflowTextMsg} onChange={(e) => setInflowTextMsg(e.target.value)} rows={5} className="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white text-sm focus:outline-none focus:border-indigo-500" placeholder="Message..." />
+            <div className="text-[11px] text-slate-500 mb-3 mt-1">Tokens fill per lead: {'{{first}}'}, {'{{county}}'}, {'{{state}}'}.</div>
+            <div className="flex items-center gap-2 mb-3">
+              <input value={inflowTestPhone} onChange={(e) => setInflowTestPhone(e.target.value)} placeholder="Your cell for a test" className="flex-1 bg-slate-900 border border-slate-600 rounded px-2 py-1.5 text-sm text-white focus:outline-none focus:border-indigo-500" />
+              <button onClick={sendInflowTest} className="text-sm px-3 py-1.5 rounded bg-slate-600 hover:bg-slate-500 text-white font-semibold whitespace-nowrap">Send test to me</button>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setInflowTextOpen(false)} className="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm">Cancel</button>
+              <button disabled={inflowSending} onClick={sendInflowBlast} className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold disabled:opacity-50">{inflowSending ? 'Starting...' : `Text ${inflowEligibleLeads().length} leads`}</button>
+            </div>
+            <p className="text-[11px] text-amber-400/80 mt-3">Real sends stay OFF until the line test passes (env INFLOW_BLAST_LIVE). The test button above always sends, so you can verify to your phone first.</p>
           </div>
         </div>
       )}

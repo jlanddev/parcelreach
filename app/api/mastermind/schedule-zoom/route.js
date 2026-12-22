@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
 // texts a real applicant. Flip the env to 'on' once tested.
 export async function POST(req) {
   try {
-    const sb = supabaseAdmin;
+    const sb = supabaseAdmin();
     const body = await req.json().catch(() => ({}));
     const { leadId, startISO, label, tz, test } = body || {};
     if (!leadId || !startISO) return NextResponse.json({ error: 'leadId and startISO required' }, { status: 400 });
