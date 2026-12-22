@@ -1594,6 +1594,22 @@ export default function LandLeadsAdminPage() {
   const [inflowBlast, setInflowBlast] = useState(null);             // active background batch (drives the progress bar)
   const [inflowSending, setInflowSending] = useState(false);
   const [inflowNewOnly, setInflowNewOnly] = useState(false);       // composer: only text numbers we've never texted
+  const [inflowAgeIdx, setInflowAgeIdx] = useState(0);             // composer: lead-age (created_at) cohort
+  const [inflowQuietIdx, setInflowQuietIdx] = useState(0);         // composer: only leads quiet for N+ days
+  const INFLOW_AGE_PRESETS = [
+    { label: 'Any age', min: null, max: null },
+    { label: 'Under 30d', min: 0, max: 30 },
+    { label: '30-60d', min: 30, max: 60 },
+    { label: '60-90d', min: 60, max: 90 },
+    { label: '90d+', min: 90, max: null },
+  ];
+  const INFLOW_QUIET_PRESETS = [
+    { label: 'Any', days: 0 },
+    { label: 'Quiet 7d+', days: 7 },
+    { label: 'Quiet 14d+', days: 14 },
+    { label: 'Quiet 30d+', days: 30 },
+    { label: 'Quiet 60d+', days: 60 },
+  ];
   const INFLOW_TEMPLATES = [
     { label: 'Cash ready', message: "Hey {{first}}, this is Anthony with Haven Ground. We've got cash set aside to close before year end, and your {{county}} land is one we'd still move on. Worth a quick chat?" },
     { label: 'Still interested', message: "Hi {{first}}, Anthony with Haven Ground. We were looking back at your property in {{county}} and we're still very interested. We can make this quick and simple on our end. Want me to put something together?" },
@@ -1614,6 +1630,18 @@ export default function LandLeadsAdminPage() {
       if (!leadMatchesSearch(l, ppcSearch)) return false;
       if (!passesEngagement(l)) return false;
       if (pipelineMapped && !l.map_uploaded) return false;
+      // Lead-age cohort (how old the lead is, by created_at).
+      const ap = INFLOW_AGE_PRESETS[inflowAgeIdx];
+      if (ap && (ap.min != null || ap.max != null)) {
+        const ageDays = l.created_at ? (Date.now() - new Date(l.created_at).getTime()) / 86400000 : 0;
+        if (ap.min != null && ageDays < ap.min) return false;
+        if (ap.max != null && ageDays >= ap.max) return false;
+      }
+      // "Gone quiet for N+ days": last contact (either way) must be older than N,
+      // so anyone we've touched or who answered recently is left out. Never-
+      // contacted leads are infinitely quiet and pass.
+      const qd = INFLOW_QUIET_PRESETS[inflowQuietIdx]?.days || 0;
+      if (qd > 0 && l.last_contact_at && new Date(l.last_contact_at).getTime() > Date.now() - qd * 86400000) return false;
       return true;
     });
   };
@@ -11624,6 +11652,22 @@ export default function LandLeadsAdminPage() {
             </div>
             <textarea value={inflowTextMsg} onChange={(e) => setInflowTextMsg(e.target.value)} rows={5} className="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white text-sm focus:outline-none focus:border-indigo-500" placeholder="Message..." />
             <div className="text-[11px] text-slate-500 mb-2 mt-1">Tokens fill per lead: {'{{first}}'}, {'{{county}}'}, {'{{state}}'}.</div>
+            <div className="mb-2">
+              <div className="text-[11px] text-slate-500 uppercase tracking-wide mb-1">Lead age</div>
+              <div className="flex gap-1.5 flex-wrap">
+                {INFLOW_AGE_PRESETS.map((p, i) => (
+                  <button key={p.label} onClick={() => setInflowAgeIdx(i)} className={`text-xs px-2 py-1 rounded border ${inflowAgeIdx === i ? 'bg-indigo-600/30 border-indigo-500/50 text-indigo-200' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'}`}>{p.label}</button>
+                ))}
+              </div>
+            </div>
+            <div className="mb-2">
+              <div className="text-[11px] text-slate-500 uppercase tracking-wide mb-1">Only if gone quiet for</div>
+              <div className="flex gap-1.5 flex-wrap">
+                {INFLOW_QUIET_PRESETS.map((p, i) => (
+                  <button key={p.label} onClick={() => setInflowQuietIdx(i)} className={`text-xs px-2 py-1 rounded border ${inflowQuietIdx === i ? 'bg-indigo-600/30 border-indigo-500/50 text-indigo-200' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'}`}>{p.label}</button>
+                ))}
+              </div>
+            </div>
             <label className="flex items-center gap-2 mb-3 text-sm text-slate-300 cursor-pointer">
               <input type="checkbox" checked={inflowNewOnly} onChange={(e) => setInflowNewOnly(e.target.checked)} className="accent-indigo-500 w-4 h-4" />
               Only text new contacts (numbers we have never texted from our line)
