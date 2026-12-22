@@ -2276,9 +2276,16 @@ export default function LandLeadsAdminPage() {
       const label = new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT';
       // Rebooking clears any prior no-show flag (back to a normal green Zoom).
       const newFd = { ...(lead.form_data || {}), appointment_at: iso, appointment_label: label, appointment_tz: 'America/Chicago', zoom_no_show: false };
-      await supabase.from('leads').update({ form_data: newFd, last_activity_at: new Date().toISOString() }).eq('id', lead.id);
-      setInvestorLeadsData(prev => prev.map(l => l.id === lead.id ? { ...l, form_data: newFd } : l));
-      setRawLeads(prev => prev.map(l => l.id === lead.id ? { ...l, form_data: newFd } : l));
+      // Moving a completed/no-showed Zoom to a FUTURE day means they're booked
+      // again — flip the stage back to Zoom Booked so it reads as upcoming (green)
+      // on the calendars instead of staying grey/done on the new day.
+      const future = new Date(iso).getTime() > Date.now();
+      const upd = { form_data: newFd, last_activity_at: new Date().toISOString() };
+      if (future) { upd.status = 'ZOOM_BOOKED'; upd.pipeline_status = 'ZOOM_BOOKED'; }
+      await supabase.from('leads').update(upd).eq('id', lead.id);
+      const patch = future ? { form_data: newFd, status: 'ZOOM_BOOKED', pipeline_status: 'ZOOM_BOOKED' } : { form_data: newFd };
+      setInvestorLeadsData(prev => prev.map(l => l.id === lead.id ? { ...l, ...patch } : l));
+      setRawLeads(prev => prev.map(l => l.id === lead.id ? { ...l, ...patch } : l));
       // Move (or create) the Zoom task so TJ's calendar follows.
       const existing = (scheduledTasks || []).find(t => t.lead_id === lead.id && t.task_type === 'mastermind_zoom' && t.status === 'pending');
       if (existing) {
@@ -5361,6 +5368,35 @@ export default function LandLeadsAdminPage() {
                             )}
                           </div>
                         )}
+                        {/* Mastermind: reschedule the Zoom even after it was
+                            completed or no-showed, so a lead can be rebooked to a
+                            new day. Moving it to a future day flips the lead back
+                            to Zoom Booked (shows green/upcoming on the calendars). */}
+                        {investor && lead.form_data?.appointment_at && mastermindStage(lead) !== 'ZOOM_BOOKED' && (
+                          <div className="mt-2 space-y-2">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (mmReschedLead === lead.id) { setMmReschedLead(null); return; }
+                                const at = lead.form_data?.appointment_at ? new Date(lead.form_data.appointment_at) : new Date();
+                                setMmReschedLead(lead.id);
+                                setMmReschedDate(at.toISOString().split('T')[0]);
+                                setMmReschedTime(at.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Chicago' }));
+                              }}
+                              className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-600/40"
+                            >
+                              ↻ Reschedule Zoom
+                            </button>
+                            {mmReschedLead === lead.id && (
+                              <div className="flex items-center gap-2 bg-slate-900/60 border border-slate-700 rounded-lg p-2" onClick={(e) => e.stopPropagation()}>
+                                <input type="date" value={mmReschedDate} onChange={(e) => setMmReschedDate(e.target.value)} className="flex-1 px-2 py-1 bg-slate-800 border border-slate-600 rounded text-sm text-white focus:outline-none focus:border-indigo-500" />
+                                <input type="time" value={mmReschedTime} onChange={(e) => setMmReschedTime(e.target.value)} className="px-2 py-1 bg-slate-800 border border-slate-600 rounded text-sm text-white focus:outline-none focus:border-indigo-500" />
+                                <button onClick={() => rescheduleZoom(lead, mmReschedDate, mmReschedTime)} className="px-3 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Save</button>
+                                <span className="text-[10px] text-slate-500">CT</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
                         {/* Mastermind: schedule a NEW Zoom from the lead (creates
                             the meeting + task + arms the confirm flow). Shown when
                             the lead has no Zoom booked yet. */}
@@ -5635,6 +5671,10 @@ export default function LandLeadsAdminPage() {
                           </svg>
                           Email
                         </button>
+                        {/* Note + Schedule hidden on Mastermind cards: the thread
+                            (Open thread, top) covers notes and the Calendar button
+                            covers scheduling — no duplicate land-acquisition tools. */}
+                        {!investor && (
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -5648,6 +5688,8 @@ export default function LandLeadsAdminPage() {
                           </svg>
                           Note
                         </button>
+                        )}
+                        {!investor && (
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
@@ -5661,6 +5703,7 @@ export default function LandLeadsAdminPage() {
                           </svg>
                           Schedule
                         </button>
+                        )}
                       </div>
                       {/* Last Activity Indicator */}
                       {lead.last_activity_at && (
