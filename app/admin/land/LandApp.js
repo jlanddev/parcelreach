@@ -1393,6 +1393,14 @@ export default function LandLeadsAdminPage() {
     try { localStorage.setItem('pr_tab_dismissed', JSON.stringify([...next])); } catch {}
     return next;
   });
+  // Clear a whole box of event rows at once (per-box "Mark all seen"), one state
+  // write, so two independent boxes can each be cleared without touching the other.
+  const dismissEventsBatch = (list) => setDismissedEvents(prev => {
+    const next = new Set(prev);
+    (list || []).forEach(ev => ev && ev.lead && next.add(evKey(ev.lead, ev.ts)));
+    try { localStorage.setItem('pr_tab_dismissed', JSON.stringify([...next])); } catch {}
+    return next;
+  });
   // Build the "what's new" event list for a tab: which leads changed since it was
   // last seen, and WHAT changed (new lead / new message / reached out / updated).
   const _up = (l) => (l.pipeline_status || l.status || '').toUpperCase();
@@ -6308,10 +6316,8 @@ export default function LandLeadsAdminPage() {
       <div className="p-6">
         {/* WHAT'S NEW panel: what changed in this tab since you last looked. */}
         {(() => {
-          const baseEvents = tabEventsFor(activeTab);
           // An imminent appointment (<=30 min) shows up here as a normal alert row,
-          // exactly like a new message or new lead — no separate banner. Only on the
-          // Mapped & Appointment Set tab.
+          // exactly like a new message or new lead. Only on the Appointment Set tab.
           const apptEvents = activeTab === 'appointment-set'
             ? imminentAppts.map(({ task, mins }) => {
                 const lead = (allLeads || []).find(l => l.id === task.lead_id) || (rawLeads || []).find(l => l.id === task.lead_id);
@@ -6319,20 +6325,30 @@ export default function LandLeadsAdminPage() {
               }).filter(Boolean)
             : [];
           const partnerEvents = partnerEventsFor(activeTab);
-          const events = [...apptEvents, ...partnerEvents, ...baseEvents];
-          if (events.length === 0) return null;
+          const baseEvents = tabEventsFor(activeTab);
+          // On PPC Inflow, split replies from OLDER leads (14+ days old) into their
+          // own "Re-engagement replies" box, so a blast answer never gets buried
+          // under fresh new-lead activity. (Jordan's 3-box plan: fresh here,
+          // re-engagement its own box.) Change REENGAGE_DAYS to retune the cutoff.
+          const REENGAGE_DAYS = 14;
+          const isReengage = (ev) => activeTab === 'ppc-inflow' && ev.kind === 'New message'
+            && ev.lead?.created_at && (Date.now() - new Date(ev.lead.created_at).getTime()) >= REENGAGE_DAYS * 86400000;
+          const reengageEvents = baseEvents.filter(isReengage);
+          const freshEvents = [...apptEvents, ...partnerEvents, ...baseEvents.filter((e) => !isReengage(e))];
+          if (freshEvents.length === 0 && reengageEvents.length === 0) return null;
           const fmt = (ts) => { const m = Math.round((Date.now() - ts) / 60000); if (m < 60) return `${m}m ago`; const h = Math.round(m / 60); if (h < 24) return `${h}h ago`; return `${Math.round(h / 24)}d ago`; };
-          return (
+          const renderEventBox = (title, subtitle, list, badgeCls) => list.length === 0 ? null : (
             <div className="mb-5 bg-slate-800/60 border border-slate-700 rounded-xl overflow-hidden">
               <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-700/70 bg-slate-800">
                 <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                  <span className="inline-flex items-center justify-center min-w-[20px] h-[20px] px-1 rounded-full bg-red-500 text-white text-[11px] font-bold">{events.length}</span>
-                  New since you last looked
+                  <span className={`inline-flex items-center justify-center min-w-[20px] h-[20px] px-1 rounded-full text-white text-[11px] font-bold ${badgeCls}`}>{list.length}</span>
+                  {title}
+                  {subtitle && <span className="text-xs font-normal text-slate-400 hidden sm:inline">· {subtitle}</span>}
                 </div>
-                <button onClick={() => markTabSeen(activeTab)} className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200">Mark all seen</button>
+                <button onClick={() => dismissEventsBatch(list)} className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200">Mark all seen</button>
               </div>
               <div className="max-h-56 overflow-y-auto divide-y divide-slate-700/50">
-                {events.slice(0, 25).map(ev => (
+                {list.slice(0, 25).map(ev => (
                   <div key={`${ev.appt ? 'a:' : ev.partner ? `p:${ev.ts}:` : ''}${ev.lead.id}`} className="w-full px-4 py-2.5 hover:bg-slate-700/40 flex items-center gap-3">
                     <button onClick={() => navigateToLeadCard(ev.lead)} className="flex-1 min-w-0 text-left flex items-center gap-3">
                       <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${ev.dot}`} />
@@ -6347,6 +6363,12 @@ export default function LandLeadsAdminPage() {
                 ))}
               </div>
             </div>
+          );
+          return (
+            <>
+              {renderEventBox('New since you last looked', null, freshEvents, 'bg-red-500')}
+              {renderEventBox('Re-engagement replies', `older leads (${REENGAGE_DAYS}+ days) answering your outreach`, reengageEvents, 'bg-indigo-500')}
+            </>
           );
         })()}
 
