@@ -1414,8 +1414,15 @@ export default function LandLeadsAdminPage() {
     if (s === 'APPT_SET_FOR_JORDAN' || bookedLeadIds.has(l.id)) return false;
     const early = ['', 'NEW', 'CONTACTING', 'CONTACTED', 'ANTHONY_CONTACTED', 'ANTHONY_FOLLOW_UP'];
     if (!(s === 'OFFER_CURATED' || (_hasAnyOffer(l) && early.includes(s)))) return false;
-    const t = l.created_at ? new Date(l.created_at).getTime() : 0;
-    return t >= Date.now() - OFFER_READY_WINDOW_MS;
+    // Show EVERY early-stage lead that has an offer waiting and no appointment yet,
+    // regardless of how long ago the lead first came in. The old rule gated on the
+    // lead's CREATION date being within 10 days, which (a) silently dropped offered
+    // leads back into PPC Inflow the moment they crossed day 10, and (b) never
+    // surfaced offers that arrived after day 10 -- which is most of them, since a
+    // partner's offer usually comes back weeks after the lead first came in. The
+    // tab is "offers ready to present," so membership is about having an offer, not
+    // the lead's age. (Jordan 2026-12-22: 8 showing, 61 real offers hidden.)
+    return true;
   };
   // Each lead has exactly ONE home tab for notifications, so a notification never
   // shows in two tabs at once.
