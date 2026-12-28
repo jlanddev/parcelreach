@@ -7813,8 +7813,19 @@ export default function LandLeadsAdminPage() {
           // Resolve a task's lead across every pool (mastermind leads live in
           // investorLeadsData, not allLeads).
           const apptLeadOf = (t) => allLeads.find(l => l.id === t.lead_id) || rawLeads.find(l => l.id === t.lead_id) || (investorLeadsData || []).find(l => l.id === t.lead_id) || null;
+          // JORDAN'S calendar is seller-appointments only. (Jordan 2026-12-28: "just
+          // me, my calendar -- should only be land acquisition leads on there, only
+          // new ones, completely cleared. Don't put masterminds or etc on my calendar.")
+          // This reverses his earlier "put every follow-up call on my calendar too"
+          // for HIS view only -- the auto callbacks ("Call X, no reply to text") were
+          // burying the real seller appointments. task_type 'meeting' = a booked
+          // seller/acquisition appointment; every other type (callback, follow_up,
+          // discovery, offer tasks, mastermind_zoom) is dropped from his view. TJ and
+          // Anthony keep the full all-tasks calendar.
+          const isJordanView = !!adminUserId && currentUserId === adminUserId;
           const meetings = (scheduledTasks || [])
             .filter(t => APPT_TYPES.includes(t.task_type))
+            .filter(t => !isJordanView || t.task_type === 'meeting')
             .filter(t => t.assigned_to === currentUserId || !t.assigned_to)
             // Mastermind (Go West investor) work is TJ's -- it has its own Mastermind
             // tab and must never land on a seller's Appointment Set. Show a task tied
@@ -7859,13 +7870,15 @@ export default function LandLeadsAdminPage() {
                 <div className="flex items-start justify-between gap-4 flex-wrap">
                   <div>
                     <h2 className="text-2xl font-bold text-green-300">Appointment Set</h2>
-                    <p className="text-slate-400 text-sm mt-1">Your appointments and tasks in one place: appointments, Mastermind Zooms, and any call or task assigned to you. {totalThisMonth} item{totalThisMonth === 1 ? '' : 's'} in {monthLabel}. Team-wide view is on the Shared Calendar.</p>
+                    <p className="text-slate-400 text-sm mt-1">{isJordanView
+                      ? <>Your land acquisition appointments. {totalThisMonth} appointment{totalThisMonth === 1 ? '' : 's'} in {monthLabel}. Callbacks, tasks and Mastermind Zooms are kept off this calendar. Team-wide view is on the Shared Calendar.</>
+                      : <>Your appointments and tasks in one place: appointments, Mastermind Zooms, and any call or task assigned to you. {totalThisMonth} item{totalThisMonth === 1 ? '' : 's'} in {monthLabel}. Team-wide view is on the Shared Calendar.</>}</p>
                     <div className="flex items-center gap-3 flex-wrap text-[11px] text-slate-400 mt-2">
                       <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-green-500/40 border border-green-500/60"></span> Seller appt</span>
-                      <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-indigo-500/40 border border-indigo-500/60"></span> Mastermind Zoom</span>
-                      <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-amber-500/40 border border-amber-500/60"></span> Call / task</span>
-                      <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-orange-500/40 border border-orange-500/60"></span> No-show</span>
-                      <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-slate-500/40 border border-slate-500/60"></span> Done</span>
+                      {!isJordanView && <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-indigo-500/40 border border-indigo-500/60"></span> Mastermind Zoom</span>}
+                      {!isJordanView && <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-amber-500/40 border border-amber-500/60"></span> Call / task</span>}
+                      {!isJordanView && <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-orange-500/40 border border-orange-500/60"></span> No-show</span>}
+                      {!isJordanView && <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-sm bg-slate-500/40 border border-slate-500/60"></span> Done</span>}
                     </div>
                   </div>
                   <button onClick={() => setReminderOpen(true)} className="flex-shrink-0 text-sm font-semibold px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 inline-flex items-center gap-1.5">
