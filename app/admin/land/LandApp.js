@@ -5154,6 +5154,7 @@ export default function LandLeadsAdminPage() {
     // lead's Zoom task assignee, default to TJ.
     const mmZoomTask = investor ? (scheduledTasks || []).find((t) => t.lead_id === lead.id && t.task_type === 'mastermind_zoom' && t.assigned_to) : null;
     const closerName = (mmZoomTask && usersById[mmZoomTask.assigned_to] ? usersById[mmZoomTask.assigned_to].split(' ')[0] : 'TJ');
+    const hiPriority = !!lead.form_data?.high_priority;
     return (
                   <div
                     key={lead.id}
@@ -5161,7 +5162,9 @@ export default function LandLeadsAdminPage() {
                     className={`bg-slate-800/50 border rounded-xl overflow-hidden hover:border-blue-500/50 hover:shadow-xl hover:shadow-blue-500/10 transition-all ${
                       highlightLeadId === lead.id
                         ? 'border-blue-400 ring-2 ring-blue-400/70 shadow-xl shadow-blue-500/20'
-                        : 'border-slate-700/50'
+                        : hiPriority
+                          ? 'hp-flash'
+                          : 'border-slate-700/50'
                     }`}
                   >
                     {/* NEXT TOUCH POINT BANNER - Always at TOP */}
@@ -8217,6 +8220,18 @@ export default function LandLeadsAdminPage() {
                   ? [...bucketFiltered].sort(recencySort)
                   : stableOrder(bucketFiltered, bucketComparator, `bucket:${activeTab}:${pipelineSort}:${pipelineMapped}:${q}:${needsResponseOnly}:${uncontactedOnly}:${offerSetOnly}:${untouchedDays}`))
               : [...bucketFiltered].sort(bucketComparator);
+          // Offer Ready: high-priority leads (flagged on the lead) flash red and pin
+          // to the very top, newest first among them, then the rest newest-first
+          // underneath. (Jordan 2026-12-28: "flashing red at the top as high priority
+          // and then newest fall under them in order.")
+          const leadsView = activeTab === 'offer-curated'
+            ? [...leadsInBucket].sort((a, b) => {
+                const ha = a.form_data?.high_priority ? 1 : 0;
+                const hb = b.form_data?.high_priority ? 1 : 0;
+                if (ha !== hb) return hb - ha;
+                return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+              })
+            : leadsInBucket;
 
           return (
             <div className="space-y-6">
@@ -8276,7 +8291,7 @@ export default function LandLeadsAdminPage() {
                 {renderEngagementFilters()}
               </div>
 
-              {leadsInBucket.length === 0 ? (
+              {leadsView.length === 0 ? (
                 <div className="text-center py-20 text-slate-500">
                   <p className="text-lg">{bucketAll.length === 0 ? 'No leads in this bucket yet.' : 'No leads match your filters.'}</p>
                   <p className="text-sm mt-1">{bucketAll.length === 0 ? `Leads land here when their status moves into ${cfg.statuses.join(' / ')}.` : 'Try clearing the search or the Mapped filter.'}</p>
@@ -8284,12 +8299,12 @@ export default function LandLeadsAdminPage() {
               ) : (
                 <>
                   <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {leadsInBucket.slice(0, cardLimit).map((lead) => renderLeadCard(lead))}
+                    {leadsView.slice(0, cardLimit).map((lead) => renderLeadCard(lead))}
                   </div>
-                  {leadsInBucket.length > cardLimit && (
+                  {leadsView.length > cardLimit && (
                     <div className="text-center mt-5">
                       <button onClick={() => setCardLimit(c => c + 60)} className="px-5 py-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 hover:bg-slate-700 text-sm font-semibold">
-                        Show more ({leadsInBucket.length - cardLimit} more)
+                        Show more ({leadsView.length - cardLimit} more)
                       </button>
                     </div>
                   )}
