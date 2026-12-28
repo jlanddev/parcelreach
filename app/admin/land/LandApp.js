@@ -7822,11 +7822,22 @@ export default function LandLeadsAdminPage() {
           // seller/acquisition appointment; every other type (callback, follow_up,
           // discovery, offer tasks, mastermind_zoom) is dropped from his view. TJ and
           // Anthony keep the full all-tasks calendar.
-          const isJordanView = !!adminUserId && currentUserId === adminUserId;
+          // Key off ROLE, not a specific id: adminUserId is set from an unordered
+          // users query (admins[0], limit 1), so with multiple Jordan admin logins
+          // it can point at a different account than the one signed in, leaving the
+          // filter off. Any admin login IS Jordan; acquisition_manager (Anthony, TJ)
+          // keep the full all-tasks calendar.
+          const isJordanView = isAdmin || (!!adminUserId && currentUserId === adminUserId);
           const meetings = (scheduledTasks || [])
             .filter(t => APPT_TYPES.includes(t.task_type))
             .filter(t => !isJordanView || t.task_type === 'meeting')
-            .filter(t => t.assigned_to === currentUserId || !t.assigned_to)
+            // Seller appointments are created assigned_to adminUserId, which may be a
+            // different admin id than the signed-in one. On Jordan's (admin) view,
+            // show seller appts under his own id, the resolved admin id, or unassigned
+            // so the real acquisition appointments never get dropped. Others: own/shared.
+            .filter(t => isJordanView
+              ? (t.assigned_to === currentUserId || t.assigned_to === adminUserId || !t.assigned_to)
+              : (t.assigned_to === currentUserId || !t.assigned_to))
             // Mastermind (Go West investor) work is TJ's -- it has its own Mastermind
             // tab and must never land on a seller's Appointment Set. Show a task tied
             // to an investor lead only to the closer (TJ), never to Jordan/Anthony,
