@@ -7860,12 +7860,17 @@ export default function LandLeadsAdminPage() {
             .filter(t => isJordanView
               ? (t.assigned_to === currentUserId || t.assigned_to === adminUserId || !t.assigned_to)
               : (t.assigned_to === currentUserId || !t.assigned_to))
-            // Mastermind (Go West investor) work is TJ's -- it has its own Mastermind
-            // tab and must never land on a seller's Appointment Set. Show a task tied
-            // to an investor lead only to the closer (TJ), never to Jordan/Anthony,
-            // even if the task somehow got assigned to them. (Jordan: "why is this on
-            // my calendar" -- Robert's Go West Mastermind follow-up.)
-            .filter(t => currentUserId === tjUserId || !isInvestorLead(apptLeadOf(t)));
+            // Audience split, both directions. TJ (the Go West / Mastermind closer)
+            // sees ONLY investor/Mastermind work; Jordan and Anthony see ONLY seller
+            // work. A mastermind_zoom task, a task sourced 'mastermind' (the no-show
+            // rebook callback), or any task on an investor lead counts as investor.
+            // The old rule only hid investor tasks from non-TJ, so for TJ it let every
+            // unassigned SELLER task land on his calendar. (Jordan 2026-12-28: seller
+            // leads like Starr Wickel were showing on TJ's calendar.)
+            .filter(t => {
+              const investor = (t.task_type === 'mastermind_zoom') || (t.source === 'mastermind') || isInvestorLead(apptLeadOf(t));
+              return (currentUserId === tjUserId) ? investor : !investor;
+            });
           // Color by kind + live stage so the calendar reads at a glance and stays
           // correct as leads move: green = seller appt, indigo = Mastermind Zoom
           // (orange if no-showed, grey once done), amber = follow-up/call.
