@@ -9913,11 +9913,17 @@ export default function LandLeadsAdminPage() {
           // Stage counts for the tab row.
           const countFor = (val) => all.filter((l) => mastermindStage(l) === val).length;
           const stageTabs = [{ value: 'ALL', label: 'All' }, ...MASTERMIND_STAGES];
-          // Calendar: group mastermind Zoom appointments by day.
+          // Calendar: group mastermind Zoom appointments by day. Only LIVE booked
+          // Zooms show (ZOOM_BOOKED, which includes a no-show still awaiting rebook).
+          // Once a Zoom is completed or the lead advances (Offer Made, Signed, etc.)
+          // it drops off the calendar so it stops piling up. (Jordan 2026-12-28:
+          // "why aren't zoom completed moving from the calendar.") The completed ones
+          // still live in their stage tab.
           const apptByDay = {};
           for (const l of all) {
             const at = l.form_data?.appointment_at;
             if (!at) continue;
+            if (mastermindStage(l) !== 'ZOOM_BOOKED') continue;
             const k = new Date(at).toDateString();
             (apptByDay[k] = apptByDay[k] || []).push(l);
           }
