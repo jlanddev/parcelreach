@@ -1584,6 +1584,7 @@ export default function LandLeadsAdminPage() {
   const [ppcSearch, setPpcSearch] = useState('');
   const [pipelineSearch, setPipelineSearch] = useState('');
   const [pipelineMapped, setPipelineMapped] = useState(false);
+  const [starredOnly, setStarredOnly] = useState(false);
   const [pipelineSort, setPipelineSort] = useState('created_desc');
   // Overflow ("More") menu for secondary tabs, and appointment-calendar state.
   const [moreOpen, setMoreOpen] = useState(false);
@@ -2169,6 +2170,13 @@ export default function LandLeadsAdminPage() {
       ({ error }) => { if (error) showToast(`Could not save: ${error.message}`, 'error'); },
       (e) => showToast(`Could not save: ${e?.message || e}`, 'error')
     );
+  };
+
+  // Star a lead: a manual gold pin that follows the lead through every tab and
+  // floats it to the top. (Jordan 2026-12-28, replacing the red high-priority flash.)
+  const toggleStar = (lead) => {
+    const fd = lead.form_data || {};
+    patchLead(lead.id, { form_data: { ...fd, starred: !fd.starred } });
   };
 
   const setOfferAmount = (leadId, amount) => {
@@ -5154,19 +5162,30 @@ export default function LandLeadsAdminPage() {
     // lead's Zoom task assignee, default to TJ.
     const mmZoomTask = investor ? (scheduledTasks || []).find((t) => t.lead_id === lead.id && t.task_type === 'mastermind_zoom' && t.assigned_to) : null;
     const closerName = (mmZoomTask && usersById[mmZoomTask.assigned_to] ? usersById[mmZoomTask.assigned_to].split(' ')[0] : 'TJ');
-    const hiPriority = !!lead.form_data?.high_priority;
+    const starred = !!lead.form_data?.starred;
     return (
                   <div
                     key={lead.id}
                     id={`lead-card-${lead.id}`}
-                    className={`bg-slate-800/50 border rounded-xl overflow-hidden hover:border-blue-500/50 hover:shadow-xl hover:shadow-blue-500/10 transition-all ${
+                    className={`relative bg-slate-800/50 border rounded-xl overflow-hidden hover:border-blue-500/50 hover:shadow-xl hover:shadow-blue-500/10 transition-all ${
                       highlightLeadId === lead.id
                         ? 'border-blue-400 ring-2 ring-blue-400/70 shadow-xl shadow-blue-500/20'
-                        : hiPriority
-                          ? 'hp-flash'
+                        : starred
+                          ? 'card-starred'
                           : 'border-slate-700/50'
                     }`}
                   >
+                    <button
+                      onClick={(e) => { e.stopPropagation(); toggleStar(lead); }}
+                      title={starred ? 'Unstar this lead' : 'Star this lead'}
+                      className="absolute top-2 right-2 z-20 p-1 rounded-md hover:bg-slate-700/70"
+                    >
+                      <svg viewBox="0 0 24 24" className={`w-6 h-6 transition-colors ${starred ? 'text-amber-400' : 'text-slate-600 hover:text-amber-300'}`}
+                        fill={starred ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7"
+                        style={starred ? { filter: 'drop-shadow(0 0 5px rgba(251,191,36,0.8))' } : undefined}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3.5l2.6 5.27 5.82.85-4.21 4.1.99 5.79L12 16.77l-5.2 2.73.99-5.79-4.21-4.1 5.82-.85z" />
+                      </svg>
+                    </button>
                     {/* NEXT TOUCH POINT BANNER - Always at TOP */}
                     {(() => {
                       const hasCallback = lead.next_callback_at && new Date(lead.next_callback_at) > new Date();
@@ -8199,6 +8218,7 @@ export default function LandLeadsAdminPage() {
             : (sorters[pipelineSort] || sorters.activity_desc);
           const bucketFiltered = bucketAll
             .filter(l => !pipelineMapped || l.map_uploaded)
+            .filter(l => !starredOnly || l.form_data?.starred)
             .filter(l => leadMatchesSearch(l, q))
             .filter(passesEngagement);
           // Offer / contract tabs: sort by most-recent activity so a freshly worked
@@ -8220,18 +8240,14 @@ export default function LandLeadsAdminPage() {
                   ? [...bucketFiltered].sort(recencySort)
                   : stableOrder(bucketFiltered, bucketComparator, `bucket:${activeTab}:${pipelineSort}:${pipelineMapped}:${q}:${needsResponseOnly}:${uncontactedOnly}:${offerSetOnly}:${untouchedDays}`))
               : [...bucketFiltered].sort(bucketComparator);
-          // Offer Ready: high-priority leads (flagged on the lead) flash red and pin
-          // to the very top, newest first among them, then the rest newest-first
-          // underneath. (Jordan 2026-12-28: "flashing red at the top as high priority
-          // and then newest fall under them in order.")
-          const leadsView = activeTab === 'offer-curated'
-            ? [...leadsInBucket].sort((a, b) => {
-                const ha = a.form_data?.high_priority ? 1 : 0;
-                const hb = b.form_data?.high_priority ? 1 : 0;
-                if (ha !== hb) return hb - ha;
-                return new Date(b.created_at || 0) - new Date(a.created_at || 0);
-              })
-            : leadsInBucket;
+          // Starred leads pin to the top of EVERY tab (a manual gold pin that follows
+          // the lead through any stage), keeping the tab's chosen sort within each
+          // group. (Jordan 2026-12-28.)
+          const leadsView = (() => {
+            const s = [], n = [];
+            for (const l of leadsInBucket) (l.form_data?.starred ? s : n).push(l);
+            return s.length ? [...s, ...n] : leadsInBucket;
+          })();
 
           return (
             <div className="space-y-6">
@@ -8267,6 +8283,13 @@ export default function LandLeadsAdminPage() {
                   className={`px-3 py-2 rounded-lg text-sm font-medium border ${pipelineMapped ? 'bg-green-600/30 border-green-600/50 text-green-300' : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'}`}
                 >
                   {pipelineMapped ? '✓ ' : ''}Mapped only
+                </button>
+                <button
+                  onClick={() => setStarredOnly((v) => !v)}
+                  className={`px-3 py-2 rounded-lg text-sm font-medium border inline-flex items-center gap-1.5 ${starredOnly ? 'bg-amber-500/20 border-amber-500/50 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'}`}
+                >
+                  <svg viewBox="0 0 24 24" className="w-4 h-4" fill={starredOnly ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8"><path strokeLinecap="round" strokeLinejoin="round" d="M12 3.5l2.6 5.27 5.82.85-4.21 4.1.99 5.79L12 16.77l-5.2 2.73.99-5.79-4.21-4.1 5.82-.85z" /></svg>
+                  Starred
                 </button>
                 {isAdmin && (
                   <button
