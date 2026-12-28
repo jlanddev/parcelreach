@@ -10083,6 +10083,29 @@ export default function LandLeadsAdminPage() {
                             </span>
                             <span className="text-xs text-slate-400">{isNoShow(l) ? 'No-show · needs rebook' : `${STATUS_CONFIG[mastermindStage(l)]?.label} with ${zoomWith(l)}`}</span>
                           </div>
+                          {/* What happened on the call? — outcome controls right on the
+                              calendar, matching the tour calendar. (Jordan 2026-12-28.) */}
+                          {mastermindStage(l) === 'ZOOM_BOOKED' && (
+                            <div className="mb-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3">
+                              <div className="text-xs font-semibold uppercase tracking-wide text-indigo-300 mb-2">What happened on the call?</div>
+                              <div className="flex flex-wrap gap-2">
+                                <button onClick={(e) => { e.stopPropagation(); markZoomCompleted(l); }} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-green-600 hover:bg-green-500 text-white">It happened</button>
+                                <button onClick={(e) => { e.stopPropagation(); zoomNoShow(l); }} className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-600/15 text-red-300 border border-red-500/40 hover:bg-red-600/30">No-show</button>
+                                <button onClick={(e) => { e.stopPropagation(); if (mmReschedLead === l.id) { setMmReschedLead(null); return; } const at = l.form_data?.appointment_at ? new Date(l.form_data.appointment_at) : new Date(); setMmReschedLead(l.id); setMmReschedDate(at.toISOString().split('T')[0]); setMmReschedTime(at.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Chicago' })); }} className={`text-xs font-semibold px-3 py-1.5 rounded-lg border ${mmReschedLead === l.id ? 'bg-amber-500/20 text-amber-300 border-amber-500/50' : 'bg-slate-700/60 text-slate-200 border-slate-600 hover:bg-slate-600/60'}`}>Do we need to reschedule?</button>
+                              </div>
+                              {mmReschedLead === l.id && (
+                                <div className="mt-2" onClick={(e) => e.stopPropagation()}>
+                                  <div className="flex flex-wrap items-center gap-2 bg-slate-900/60 border border-slate-700 rounded-lg p-2">
+                                    <input type="date" value={mmReschedDate} onChange={(e) => setMmReschedDate(e.target.value)} className="flex-1 min-w-[130px] px-2 py-1 bg-slate-800 border border-slate-600 rounded text-sm text-white focus:outline-none focus:border-green-500" />
+                                    <input type="time" value={mmReschedTime} onChange={(e) => setMmReschedTime(e.target.value)} className="px-2 py-1 bg-slate-800 border border-slate-600 rounded text-sm text-white focus:outline-none focus:border-green-500" />
+                                    <span className="text-[10px] text-slate-500">CT</span>
+                                    <button onClick={() => rescheduleZoom(l, mmReschedDate, mmReschedTime)} className="px-3 py-1 rounded bg-green-600 hover:bg-green-500 text-white text-sm font-semibold">Save new time</button>
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 mt-1.5">Saving moves the Zoom and texts them the new time (once Mastermind texts are turned on).</div>
+                                </div>
+                              )}
+                            </div>
+                          )}
                           {renderLeadCard(l)}
                         </div>
                       ))}
