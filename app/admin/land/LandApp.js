@@ -1602,6 +1602,8 @@ export default function LandLeadsAdminPage() {
   // moves the Appointment Set calendar and vice versa.
   const [mmMonth, setMmMonth] = useState(() => { const d = new Date(); d.setDate(1); d.setHours(0,0,0,0); return d; });
   const [mmSelectedDay, setMmSelectedDay] = useState(() => new Date().toDateString());
+  const [apptSearch, setApptSearch] = useState(''); // search box on the Appointment Set calendar
+  const [mmSearch, setMmSearch] = useState('');     // search box on the Mastermind calendar
   const [mmStage, setMmStage] = useState('ALL'); // Mastermind board stage filter
   const [mmSort, setMmSort] = useState('zoom'); // Mastermind pool sort: zoom|newest|response|capital
   const [mmReschedLead, setMmReschedLead] = useState(null); // lead id whose Zoom is being rescheduled
@@ -7874,28 +7876,27 @@ export default function LandLeadsAdminPage() {
           // it can point at a different account than the one signed in, leaving the
           // filter off. Any admin login IS Jordan; acquisition_manager (Anthony, TJ)
           // keep the full all-tasks calendar.
-          const isJordanView = isAdmin || (!!adminUserId && currentUserId === adminUserId);
+          const isTjView = !!tjUserId && currentUserId === tjUserId;
+          // Everyone except TJ sees the seller appointment calendar (Jordan + Anthony).
+          const isJordanView = !isTjView;
+          // The Appointment Set calendar holds APPOINTMENTS, never the call queue.
+          // TJ: his Mastermind/investor work (Zoom calls, rebook callbacks, anything
+          // on an investor lead), assigned to him or unassigned. Jordan + Anthony: the
+          // shared SELLER appointment calendar = booked appointments only (task_type
+          // 'meeting'), every one of them regardless of assignee, since Anthony books
+          // them for Jordan. Callbacks and follow-ups live in the call list, not here.
+          // (Jordan 2026-12-30: "the only thing that should show on that calendar is
+          // appointments he sets on there for me" -- Anthony's calendar was drowning
+          // in 180+ callbacks.) The optional search box filters by the lead.
           const meetings = (scheduledTasks || [])
-            .filter(t => APPT_TYPES.includes(t.task_type))
-            .filter(t => !isJordanView || t.task_type === 'meeting')
-            // Seller appointments are created assigned_to adminUserId, which may be a
-            // different admin id than the signed-in one. On Jordan's (admin) view,
-            // show seller appts under his own id, the resolved admin id, or unassigned
-            // so the real acquisition appointments never get dropped. Others: own/shared.
-            .filter(t => isJordanView
-              ? (t.assigned_to === currentUserId || t.assigned_to === adminUserId || !t.assigned_to)
-              : (t.assigned_to === currentUserId || !t.assigned_to))
-            // Audience split, both directions. TJ (the Go West / Mastermind closer)
-            // sees ONLY investor/Mastermind work; Jordan and Anthony see ONLY seller
-            // work. A mastermind_zoom task, a task sourced 'mastermind' (the no-show
-            // rebook callback), or any task on an investor lead counts as investor.
-            // The old rule only hid investor tasks from non-TJ, so for TJ it let every
-            // unassigned SELLER task land on his calendar. (Jordan 2026-12-28: seller
-            // leads like Starr Wickel were showing on TJ's calendar.)
             .filter(t => {
-              const investor = (t.task_type === 'mastermind_zoom') || (t.source === 'mastermind') || isInvestorLead(apptLeadOf(t));
-              return (currentUserId === tjUserId) ? investor : !investor;
-            });
+              if (isTjView) {
+                const investor = (t.task_type === 'mastermind_zoom') || (t.source === 'mastermind') || isInvestorLead(apptLeadOf(t));
+                return investor && (t.assigned_to === currentUserId || !t.assigned_to);
+              }
+              return t.task_type === 'meeting' && !isInvestorLead(apptLeadOf(t));
+            })
+            .filter(t => { const l = apptLeadOf(t); return !apptSearch || (l && leadMatchesSearch(l, apptSearch)); });
           // Color by kind + live stage so the calendar reads at a glance and stays
           // correct as leads move: green = seller appt, indigo = Mastermind Zoom
           // (orange if no-showed, grey once done), amber = follow-up/call.
@@ -7948,6 +7949,12 @@ export default function LandLeadsAdminPage() {
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" /></svg>
                     Reminder messages
                   </button>
+                </div>
+                {/* Search the calendar by lead (name, county, phone, address...). */}
+                <div className="relative mt-4 max-w-lg">
+                  <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  <input value={apptSearch} onChange={(e) => setApptSearch(e.target.value)} placeholder="Search appointments by name, county, phone, address…" className="w-full bg-slate-900/70 border border-slate-700 rounded-lg pl-9 pr-8 py-2 text-sm text-slate-200 focus:outline-none focus:border-green-500/50" />
+                  {apptSearch && <button onClick={() => setApptSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">&times;</button>}
                 </div>
               </div>
 
@@ -9949,6 +9956,7 @@ export default function LandLeadsAdminPage() {
             const at = l.form_data?.appointment_at;
             if (!at) continue;
             if (mastermindStage(l) !== 'ZOOM_BOOKED') continue;
+            if (mmSearch && !leadMatchesSearch(l, mmSearch)) continue;
             const k = new Date(at).toDateString();
             (apptByDay[k] = apptByDay[k] || []).push(l);
           }
@@ -10047,6 +10055,11 @@ export default function LandLeadsAdminPage() {
               {mmStage === 'ALL' && (
               <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
                 <div className="xl:col-span-3 bg-slate-800/50 border border-slate-700/50 rounded-xl p-5">
+                  <div className="relative mb-4">
+                    <svg className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                    <input value={mmSearch} onChange={(e) => setMmSearch(e.target.value)} placeholder="Search Zooms by name, phone, email…" className="w-full bg-slate-900/70 border border-slate-700 rounded-lg pl-9 pr-8 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500/50" />
+                    {mmSearch && <button onClick={() => setMmSearch('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">&times;</button>}
+                  </div>
                   <div className="flex items-center justify-between mb-4">
                     <button onClick={() => shiftMonth(-1)} className="p-2 rounded-lg hover:bg-slate-700 text-slate-300" aria-label="Previous month">
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
