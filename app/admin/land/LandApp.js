@@ -7903,7 +7903,12 @@ export default function LandLeadsAdminPage() {
             .filter(t => {
               if (isTjView) {
                 const investor = (t.task_type === 'mastermind_zoom') || (t.source === 'mastermind') || isInvestorLead(apptLeadOf(t));
-                return investor && (t.assigned_to === currentUserId || !t.assigned_to);
+                // His Mastermind work (his or unassigned), PLUS land appointments
+                // booked FOR him (a 'meeting' assigned to TJ) - those show on his
+                // calendar just like Jordan's do. (Jordan 2026-12-30: Anthony set
+                // land appointments for TJ and they weren't showing.)
+                if (investor) return (t.assigned_to === currentUserId || !t.assigned_to);
+                return t.task_type === 'meeting' && t.assigned_to === currentUserId;
               }
               return t.task_type === 'meeting' && !isInvestorLead(apptLeadOf(t));
             })
