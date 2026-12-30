@@ -1389,6 +1389,17 @@ export default function LandLeadsAdminPage() {
     try { localStorage.setItem('pr_tab_seen', JSON.stringify(next)); } catch {}
     return next;
   });
+  // Advance a tab's "seen" watermark to a specific time (never backwards). "Mark all
+  // seen" uses this so dismissals survive the live message sync re-stamping
+  // last_contact_at: anything at/before the watermark stays hidden regardless of a
+  // millisecond timestamp drift. (Jordan 2026-12-30: marked-seen items kept coming
+  // back on every tab because the dismissal matched an exact timestamp that moved.)
+  const markTabSeenTo = (tab, ts) => setTabSeen(prev => {
+    const t = Math.max(Number(prev[tab]) || 0, Number(ts) || 0);
+    const next = { ...prev, [tab]: t };
+    try { localStorage.setItem('pr_tab_seen', JSON.stringify(next)); } catch {}
+    return next;
+  });
   // Per-notification dismissal: clear one row independently (not just the whole tab).
   // Keyed by person + event time, so a NEWER message from the same person still shows.
   const [dismissedEvents, setDismissedEvents] = useState(() => {
@@ -6382,7 +6393,7 @@ export default function LandLeadsAdminPage() {
                   {title}
                   {subtitle && <span className="text-xs font-normal text-slate-400 hidden sm:inline">· {subtitle}</span>}
                 </div>
-                <button onClick={() => dismissEventsBatch(list)} className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200">Mark all seen</button>
+                <button onClick={() => { const maxTs = (list || []).reduce((m, ev) => Math.max(m, Number(ev.ts) || 0), 0); if (maxTs) markTabSeenTo(activeTab, maxTs); dismissEventsBatch(list); }} className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200">Mark all seen</button>
               </div>
               <div className="max-h-56 overflow-y-auto divide-y divide-slate-700/50">
                 {list.slice(0, 25).map(ev => (
