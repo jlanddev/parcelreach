@@ -329,13 +329,21 @@ export default function LandLeadsAdminPage() {
     // Empty = no age floor. Lets you pull "50+ days ago", "40+", etc.
     minAgeDays: '',
   });
-  const [currentUserId, setCurrentUserId] = useState(null);
-  const [currentUserRole, setCurrentUserRole] = useState(null);
+  const [realUserId, setRealUserId] = useState(null);
+  const [realUserRole, setRealUserRole] = useState(null);
   const [currentUserEmail, setCurrentUserEmail] = useState(null);
   const [currentUserName, setCurrentUserName] = useState('');
   const [adminUserId, setAdminUserId] = useState(null); // Jordan's user id, used to route APPT_SET_FOR_JORDAN tasks
   const [acquisitionManagerId, setAcquisitionManagerId] = useState(null); // Anthony's user id, used to push leads to his queue
   const [tjUserId, setTjUserId] = useState(null); // TJ's user id (Go West / Mastermind closer)
+  // "View as" (admin only): preview the CRM exactly as Anthony or TJ sees it.
+  // Only a REAL admin may impersonate. Every role flag and filter downstream keys
+  // off the EFFECTIVE id/role below, so the whole view - tabs, calendar, task
+  // filters - follows automatically. (Jordan 2026-12-30.)
+  const [impersonate, setImpersonate] = useState(null); // {id, role, name} or null
+  const canImpersonate = realUserRole === 'admin';
+  const currentUserId = (canImpersonate && impersonate) ? impersonate.id : realUserId;
+  const currentUserRole = (canImpersonate && impersonate) ? impersonate.role : realUserRole;
   const isAdmin = currentUserRole === 'admin';
   const isAcquisitionManager = currentUserRole === 'acquisition_manager';
   // Anthony is the seller-side acquisition manager (lead queue + seller appts).
@@ -2815,8 +2823,8 @@ export default function LandLeadsAdminPage() {
         return;
       }
 
-      setCurrentUserId(user.id);
-      setCurrentUserRole(role);
+      setRealUserId(user.id);
+      setRealUserRole(role);
       setCurrentUserEmail(user.email);
       setCurrentUserName(profile?.full_name || user.email);
 
@@ -3063,6 +3071,13 @@ export default function LandLeadsAdminPage() {
     // Mastermind leads live in their own walled array, so update it too or the
     // stage dropdown would snap back until the next refetch.
     setInvestorLeadsData(prev => prev.map(l =>
+      l.id === leadId ? { ...l, pipeline_status: newStatus, status: newStatus.toLowerCase() } : l
+    ));
+    // Dispo buyers ALSO live in their own walled array (dispoBuyers). Without this
+    // a buyer stage change (e.g. Confirmed -> Won) writes to the DB but the card
+    // re-renders from the stale buyer array and snaps right back. (Jordan 2026-12-30:
+    // "changed this to won and still no change.")
+    setDispoBuyers(prev => prev.map(l =>
       l.id === leadId ? { ...l, pipeline_status: newStatus, status: newStatus.toLowerCase() } : l
     ));
 
@@ -6061,6 +6076,16 @@ export default function LandLeadsAdminPage() {
                 <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${isAdmin ? 'bg-blue-900/40 text-blue-300 border border-blue-700/50' : 'bg-purple-900/40 text-purple-300 border border-purple-700/50'}`}>
                   {isAdmin ? 'Admin' : 'Acquisition Manager'}
                 </span>
+              </div>
+            )}
+            {/* VIEW AS: admin-only preview of how the CRM looks for Anthony / TJ.
+                Everything keys off the effective id/role, so the whole view follows. */}
+            {canImpersonate && (acquisitionManagerId || tjUserId) && (
+              <div className={`flex items-center gap-1.5 text-xs rounded-lg px-2 py-1 ${impersonate ? 'bg-amber-500/15 border border-amber-500/50' : ''}`}>
+                <span className={`uppercase tracking-wide text-[10px] ${impersonate ? 'text-amber-300 font-bold' : 'text-slate-500'}`}>{impersonate ? `Viewing as ${impersonate.name}` : 'View as'}</span>
+                <button onClick={() => setImpersonate(null)} className={`px-2 py-1 rounded-md border ${!impersonate ? 'bg-blue-600/30 border-blue-500/50 text-blue-200' : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'}`}>Me</button>
+                {acquisitionManagerId && <button onClick={() => { setImpersonate({ id: acquisitionManagerId, role: 'acquisition_manager', name: 'Anthony' }); setActiveTab('appointment-set'); }} className={`px-2 py-1 rounded-md border ${impersonate?.id === acquisitionManagerId ? 'bg-purple-600/40 border-purple-400/60 text-purple-100' : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'}`}>Anthony</button>}
+                {tjUserId && <button onClick={() => { setImpersonate({ id: tjUserId, role: 'acquisition_manager', name: 'TJ' }); setActiveTab('appointment-set'); }} className={`px-2 py-1 rounded-md border ${impersonate?.id === tjUserId ? 'bg-purple-600/40 border-purple-400/60 text-purple-100' : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'}`}>TJ</button>}
               </div>
             )}
             {currentUserId && (() => {
