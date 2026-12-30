@@ -219,6 +219,19 @@ export default function MondayPushButton({ lead, onToast, compact = false, unrea
   const send = async () => {
     const targets = boards.filter((b) => selectedBoards.has(String(b.id)));
     if (!targets.length) return; // the note is optional — a partner can be pushed without one
+    // GUARDRAIL: a note NEVER goes to a partner without explicit approval of the
+    // exact text. The composer can pre-fill a saved / AI-generated summary, so a
+    // note could otherwise ride out on a send nobody meant to attach it to.
+    // (Jordan 2026-12-30: "unless we approve or type a note, we can't let it send
+    // a note.") Pushing the lead with NO note skips this entirely.
+    const note = summary.trim();
+    if (note) {
+      const who = targets.map((b) => b.name).join(', ');
+      const ok = typeof window !== 'undefined' && window.confirm(
+        `Send this note to ${who}?\n\n"${note}"\n\nThe partner(s) will see this exact text. Cancel to go back and clear or edit it.`
+      );
+      if (!ok) return;
+    }
     setPushingMany(true);
     const newNames = [];
     const updatedNames = [];
