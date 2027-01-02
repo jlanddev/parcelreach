@@ -11,6 +11,8 @@ import { getTourSequence, stepsForTrigger, fillTourTokens, tourCtx } from '@/lib
 const ALLOWED_ORIGINS = [
   'https://oakhillreserve.land', 'https://www.oakhillreserve.land',
   'https://gilbertranchtx.com', 'https://www.gilbertranchtx.com',
+  'https://spokaneranchettes.com', 'https://www.spokaneranchettes.com',
+  'https://delicate-bunny-782bc9.netlify.app',
   'https://harmonlandcompany.com', 'https://www.harmonlandcompany.com',
 ];
 function corsHeaders(origin) {

@@ -19,6 +19,12 @@ const PROPERTY_INFO = {
     gate_query: 'Gilbert Ranch, Houston County, TX',
     agent: null, agent_phone: null, drive_times: {}, deed_url: null, reschedule_url: null,
   },
+  'spokane-ranchettes': {
+    name: 'Spokane Ranchettes', slug: 'spokane-ranchettes',
+    gate_query: 'S Harrison Rd, Cheney, WA 99008',            // exact meeting point TBD from Mindy
+    agent: 'Mindy Jo Lyons', agent_phone: '+17139315872',     // placeholder cell (Jordan's) until Mindy's real # is in
+    drive_times: {}, deed_url: null, reschedule_url: null,
+  },
 };
 
 const cors = {

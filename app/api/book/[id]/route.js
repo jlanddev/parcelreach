@@ -25,6 +25,12 @@ const PROPERTY_INFO = {
     gate_query: null, agent: null, agent_phone: null, agent_email: null,
     drive_times: {}, deed_url: null, reschedule_url: null,
   },
+  'spokane-ranchettes': {
+    name: 'Spokane Ranchettes', slug: 'spokane-ranchettes',
+    gate_query: 'S Harrison Rd, Cheney, WA 99008',            // exact meeting point TBD from Mindy
+    agent: 'Mindy Jo Lyons', agent_phone: '+17139315872', agent_email: null,  // placeholder cell (Jordan's) until Mindy's real # is in
+    drive_times: {}, deed_url: null, reschedule_url: null,
+  },
   'go-west': { name: 'Go West', slug: 'go-west' },
 };
 

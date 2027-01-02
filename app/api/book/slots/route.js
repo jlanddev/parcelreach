@@ -11,6 +11,8 @@ const ALLOWED_ORIGINS = [
   'https://gilbertranchtx.com', 'https://www.gilbertranchtx.com',
   'https://oakhillreserve.land', 'https://www.oakhillreserve.land',
   'https://gowestcapital.land', 'https://www.gowestcapital.land',
+  'https://spokaneranchettes.com', 'https://www.spokaneranchettes.com',
+  'https://delicate-bunny-782bc9.netlify.app',
   'https://harmonlandcompany.com', 'https://www.harmonlandcompany.com',
 ];
 

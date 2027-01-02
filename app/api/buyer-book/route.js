@@ -28,11 +28,17 @@ const PROP = {
     name: 'Gilbert Ranch', domain: 'https://gilbertranchtx.com',
     agent: 'the team', gate_query: 'Gilbert Ranch, Houston County, TX',
   },
+  'spokane-ranchettes': {
+    name: 'Spokane Ranchettes', domain: 'https://spokaneranchettes.com',
+    agent: 'Mindy Jo', gate_query: 'S Harrison Rd, Cheney, WA 99008',  // exact meeting point TBD from Mindy
+  },
 };
 
 const ALLOWED_ORIGINS = [
   'https://oakhillreserve.land', 'https://www.oakhillreserve.land',
   'https://gilbertranchtx.com', 'https://www.gilbertranchtx.com',
+  'https://spokaneranchettes.com', 'https://www.spokaneranchettes.com',
+  'https://delicate-bunny-782bc9.netlify.app',
   'https://harmonlandcompany.com', 'https://www.harmonlandcompany.com',
   'https://storied-daifuku-d264c3.netlify.app',
 ];

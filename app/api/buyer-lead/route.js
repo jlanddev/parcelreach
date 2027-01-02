@@ -73,6 +73,9 @@ const ALLOWED_ORIGINS = [
   'https://gilbertranchtx.com',
   'https://www.gilbertranchtx.com',
   'https://gilbert-ranch-tx.netlify.app',
+  'https://spokaneranchettes.com',
+  'https://www.spokaneranchettes.com',
+  'https://delicate-bunny-782bc9.netlify.app',
 ];
 
 function corsHeaders(origin) {
